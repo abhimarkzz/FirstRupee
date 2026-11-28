@@ -29,6 +29,33 @@ interface BenchmarksPayload {
       tcsRate: number;
       tdsRate: number;
     };
+    flipkart?: {
+      priceCliffThresholdINR: number;
+      defaultCategoryCommissionRate: number;
+      prepaidCollectionFeeINR: number;
+      codCollectionFeeINR: number;
+      zonalShippingINR: number;
+    };
+    meesho?: {
+      forwardShippingINR: number;
+      customerReturnReverseShippingINR: number;
+    };
+    ondc?: {
+      buyerAppRate: number;
+      sellerAppRate: number;
+      physicalCourierINR: number;
+    };
+    quickCommerce?: {
+      defaultTradeMarginPct: number;
+      inAppAdsAllowanceRate: number;
+    };
+    whatsappBusiness?: {
+      pgEffectiveFeeRate: number;
+    };
+    creatorPlatform?: {
+      platformFeeRate: number;
+      inrGatewayRate: number;
+    };
     shiprocket: {
       baseFreight500gINR: number;
       codMinFeeINR: number;
@@ -91,26 +118,46 @@ export function SourcesModal({ onClose }: { onClose: () => void }) {
           return [
             [
               `Amazon.in fee above ${inrN(b.amazonIn.priceCliffThresholdINR)}`,
-              `${Math.round(b.amazonIn.apparelReferralRateAboveThreshold * 100)}% apparel / ${Math.round(b.amazonIn.generalReferralRateAboveThreshold * 100)}% general + 18% GST`,
+              `${Math.round(b.amazonIn.apparelReferralRateAboveThreshold * 100)}% apparel / ${Math.round(b.amazonIn.generalReferralRateAboveThreshold * 100)}% general + ₹${b.amazonIn.weightHandlingRegionalINR} weight + 18% GST`,
               "amazon",
             ],
             [
-              "Amazon.in Easy Ship closing & weight",
-              `₹2 / ₹23 / ₹48 / ₹79 closing + ₹${b.amazonIn.weightHandlingRegionalINR} weight`,
-              "amazon",
+              "Flipkart fees (Jul 2026 Fashion Rule)",
+              `0% fashion / 12% other > ₹1,000 + ₹25–₹45 fixed + ₹${b.flipkart?.prepaidCollectionFeeINR ?? 15}/₹${b.flipkart?.codCollectionFeeINR ?? 25} col. + ₹${b.flipkart?.zonalShippingINR ?? 55} ship + 18% GST`,
+              "flipkart",
             ],
             [
-              "Amazon.in refundable tax credit",
-              `${(b.amazonIn.tcsRate * 100).toFixed(1)}% TCS (+0.1% TDS above ₹5L/yr)`,
-              "amazon",
+              "Meesho supplier deductions",
+              `0% commission, ₹0 COD col., ₹0 RTO return ship; ₹${b.meesho?.forwardShippingINR ?? 60} forward + ₹${b.meesho?.customerReturnReverseShippingINR ?? 100} cust. returns + 18% GST`,
+              "meesho",
             ],
             [
-              "Razorpay Online Payment vs Direct UPI",
+              "ONDC 3-layer fees",
+              `0% network + ${Math.round((b.ondc?.buyerAppRate ?? 0.05) * 100)}% buyer + ${Math.round((b.ondc?.sellerAppRate ?? 0.02) * 100)}% seller + 18% GST (+ ₹${b.ondc?.physicalCourierINR ?? 50} + GST courier)`,
+              "ondc",
+            ],
+            [
+              "Quick Commerce (Blinkit / Zepto)",
+              `20%–45% negotiated trade margin (${b.quickCommerce?.defaultTradeMarginPct ?? 35}% default) + ${Math.round((b.quickCommerce?.inAppAdsAllowanceRate ?? 0.12) * 100)}% ads`,
+              "quick_commerce",
+            ],
+            [
+              "WhatsApp Business + Shiprocket",
+              `₹0 app fee; 0% UPI QR / ${(b.whatsappBusiness?.pgEffectiveFeeRate ?? 0.0236) * 100}% PG link (+ ₹${b.shiprocket.baseFreight500gINR} freight if physical)`,
+              "whatsapp_business",
+            ],
+            [
+              "Creator platforms (Topmate / Cosmofeed)",
+              `${Math.round((b.creatorPlatform?.platformFeeRate ?? 0.1) * 100)}% platform + ${Math.round((b.creatorPlatform?.inrGatewayRate ?? 0.02) * 100)}% INR gateway + 18% GST (₹0 courier)`,
+              "creator_platform",
+            ],
+            [
+              "Razorpay PG vs Direct UPI",
               `${(b.razorpay.pgEffectiveFeeRate * 100).toFixed(2)}% PG / 0% Direct UPI`,
               "razorpay",
             ],
             [
-              "Shiprocket 500g Delivery & COD Fee",
+              "Shiprocket 500g Freight & COD",
               `₹${b.shiprocket.baseFreight500gINR} freight + ₹${b.shiprocket.codMinFeeINR} (or 2%) COD + 18% GST`,
               "shiprocket",
             ],

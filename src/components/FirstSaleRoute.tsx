@@ -164,6 +164,22 @@ export function FirstSaleRoute({
         </div>
       </section>
 
+      {(input.ideaDescription || (input.customFirstSteps && input.customFirstSteps.length > 0)) && (
+        <section className="callout" aria-label="Custom idea plan notes">
+          <CircleCheck size={20} className="shrink-0 text-cobalt" aria-hidden="true" />
+          <div className="min-w-0 flex-1">
+            <p className="m-0 font-semibold text-ink">
+              Tailored checklist active{input.ideaDescription ? `: “${input.ideaDescription.slice(0, 120)}${input.ideaDescription.length > 120 ? "…" : ""}”` : ""}
+            </p>
+            {input.customFirstSteps && input.customFirstSteps.length > 0 && (
+              <p className="m-0 mt-1 text-xs text-muted">
+                First steps woven below: {input.customFirstSteps.join(" · ")}
+              </p>
+            )}
+          </div>
+        </section>
+      )}
+
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <section className="sheet min-w-0" aria-labelledby="ms-h">
           <div className="sheet-head">

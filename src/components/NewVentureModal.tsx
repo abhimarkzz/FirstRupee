@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Plus, Pencil, X } from "lucide-react";
 import type { BusinessModelType, SalesChannel, VentureInput } from "@/types/contracts";
+import { IdeaDescriptionBox } from "./IdeaDescriptionBox";
 import { CHANNEL_OPTIONS, MODEL_OPTIONS, buildVentureFromQuickForm } from "./route-helpers";
 
 type Props =
@@ -21,7 +22,7 @@ type Props =
 export function NewVentureModal(props: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState(props.mode === "rename" ? props.initialName : "");
-  const [model, setModel] = useState<BusinessModelType>("custom");
+  const [model, setModel] = useState<BusinessModelType>("custom_other");
   const [channel, setChannel] = useState<SalesChannel>("direct_upi");
   const [price, setPrice] = useState("499");
   const [cogs, setCogs] = useState("180");
@@ -103,11 +104,29 @@ export function NewVentureModal(props: Props) {
         </button>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-4 p-4">
-        <div>
-          <label htmlFor="nv-name" className="mb-1 block text-sm font-medium">
-            Business idea name
-          </label>
+      <div className="max-h-[82vh] overflow-y-auto">
+        {props.mode === "create" && (
+          <div className="border-b border-rule bg-canvas p-4">
+            <IdeaDescriptionBox
+              compact
+              onApplyAnalyzedVenture={(newInput) => {
+                props.onCreate(newInput);
+                props.onClose();
+              }}
+            />
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-4 p-4">
+          {props.mode === "create" && (
+            <p className="m-0 text-xs font-semibold uppercase tracking-wide text-muted">
+              Or fill in numbers manually
+            </p>
+          )}
+          <div>
+            <label htmlFor="nv-name" className="mb-1 block text-sm font-medium">
+              Business idea name
+            </label>
           <input
             id="nv-name"
             className="field"
@@ -225,7 +244,8 @@ export function NewVentureModal(props: Props) {
             {props.mode === "create" ? "Save and open idea" : "Save name"}
           </button>
         </div>
-      </form>
+        </form>
+      </div>
     </dialog>
   );
 }

@@ -19,7 +19,7 @@ import {
   runFirst100OrdersRuin,
   solveMinimumViablePrice,
 } from "@/engine/risk-pricing";
-import { evaluateQuickEconomics } from "@/engine/simulator";
+import { evaluateQuickEconomics, isDigitalOrServiceModel } from "@/engine/simulator";
 import { CHART_TOOLTIP_STYLE, count, inr, pct } from "./format";
 
 interface Props {
@@ -66,7 +66,7 @@ export function RiskPricingLab({
         : "text-red";
 
   const preOrderPatch: Partial<VentureInput> = {
-    channel: input.model === "campus_saas" ? input.channel : "direct_upi",
+    channel: isDigitalOrServiceModel(input.model) ? input.channel : "direct_upi",
     codSharePct: 0,
     marketingSpendMonthlyINR: Math.min(input.marketingSpendMonthlyINR, 5000),
   };

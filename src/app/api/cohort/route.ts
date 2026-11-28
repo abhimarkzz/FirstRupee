@@ -9,11 +9,22 @@ const SECURITY_HEADERS = {
 } as const;
 
 const MODEL_LABELS: Record<string, string> = {
-  d2c_apparel: "D2C Apparel",
-  cloud_kitchen: "Cloud Kitchen",
-  campus_saas: "Campus Micro-SaaS",
-  social_thrift: "Social Thrift",
-  custom: "Custom Venture",
+  d2c_apparel: "Clothing & Apparel",
+  food_kitchen: "Food & Cloud Kitchen",
+  homemade_artisan: "Homemade & Artisan Goods",
+  thrift_resale: "Thrift & Reselling",
+  micro_saas: "Software / App / AI Tool",
+  digital_products: "Notes, Courses & Digital Goods",
+  freelance_agency: "Freelance, Design & Agency",
+  campus_service: "Local / Campus Service",
+  event_merch: "College Events & Fest Merch",
+  fmcg_snacks: "Packaged Snacks & Beverages",
+  rental_sharing: "Rentals & Peer Sharing",
+  custom_other: "Other / Custom Business",
+  cloud_kitchen: "Food & Cloud Kitchen",
+  campus_saas: "Software / App / AI Tool",
+  social_thrift: "Thrift & Reselling",
+  custom: "Other / Custom Business",
 };
 
 function mapStage(raw: string | null | undefined): ECellCohortRow["stage"] {

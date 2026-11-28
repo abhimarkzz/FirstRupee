@@ -5,7 +5,11 @@ import type {
   VentureInput,
 } from "@/types/contracts";
 import { createClient } from "@/lib/supabase/client";
-import { sanitizeUntrustedText, validateProofFileMeta } from "@/engine/validation";
+import {
+  normalizeLegacyVentureInput,
+  sanitizeUntrustedText,
+  validateProofFileMeta,
+} from "@/engine/validation";
 import type { VentureListItem } from "@/components/route-helpers";
 
 export const KEY_MILESTONES = "firstrupee.milestones.v2";
@@ -141,8 +145,13 @@ function loadGuestWorkspace(): HydratedWorkspace {
   }
 
   const savedCustom = readLocalStorage<VentureListItem[]>(KEY_CUSTOM_VENTURES);
-  const customVentures = Array.isArray(savedCustom)
-    ? savedCustom.map((v) => ({ ...v, isCustom: true }))
+  const customVentures: VentureListItem[] = Array.isArray(savedCustom)
+    ? savedCustom
+        .map((v): VentureListItem | null => {
+          const normalized = normalizeLegacyVentureInput(v?.input);
+          return normalized ? { ...v, input: normalized, isCustom: true } : null;
+        })
+        .filter((v): v is VentureListItem => v !== null)
     : [];
 
   const spendLogs = readLocalStorage<SpendLogEntry[]>(KEY_SPEND_LOG);
@@ -240,10 +249,14 @@ export async function loadWorkspace(
 
     if (ventureRows && ventureRows.length > 0) {
       activeVentureId = String(ventureRows[0].id);
-      activeInput = ventureRows[0].input_json as VentureInput;
+      activeInput =
+        normalizeLegacyVentureInput(ventureRows[0].input_json) ??
+        (ventureRows[0].input_json as VentureInput);
 
       for (const row of ventureRows) {
-        const inp = row.input_json as VentureInput | null;
+        const inp =
+          normalizeLegacyVentureInput(row.input_json) ??
+          (row.input_json as VentureInput | null);
         if (inp && inp.name) {
           customVentures.push({
             id: String(row.id),

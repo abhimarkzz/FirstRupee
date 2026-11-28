@@ -1,4 +1,5 @@
 import type {
+  BusinessModelType,
   CostBreakdownItem,
   FragilityFactor,
   MentorFix,
@@ -11,14 +12,23 @@ import type {
 } from "@/types/contracts";
 import {
   AMAZON_IN_BENCHMARKS,
+  CREATOR_PLATFORM_BENCHMARKS,
+  FLIPKART_BENCHMARKS,
   FOOD_AGGREGATOR_BENCHMARKS,
   INDIA_RTO_BENCHMARKS,
+  MEESHO_BENCHMARKS,
   META_ADS_BENCHMARKS,
+  ONDC_BENCHMARKS,
+  QUICK_COMMERCE_BENCHMARKS,
   RAZORPAY_BENCHMARKS,
   SHIPROCKET_BENCHMARKS,
+  WHATSAPP_BUSINESS_BENCHMARKS,
   computeFoodAggregatorPayout,
   getAmazonClosingFeeINR,
+  getFlipkartCommissionRate,
+  getFlipkartFixedFeeINR,
 } from "../data/benchmarks-2026";
+import { normalizeLegacyBusinessModel } from "./validation";
 
 function finiteNonNeg(value: number): number {
   return Number.isFinite(value) && value > 0 ? value : 0;
@@ -47,11 +57,31 @@ export interface SanitizedVentureInput extends VentureInput {
   codSharePct: number;
   returnRtoPct: number;
   wastagePct: number;
+  customTradeMarginPct: number;
+}
+
+export function isDigitalOrServiceModel(model: BusinessModelType): boolean {
+  return (
+    model === "micro_saas" ||
+    model === "digital_products" ||
+    model === "freelance_agency" ||
+    model === "campus_service" ||
+    model === "rental_sharing"
+  );
+}
+
+export function isApparelFashionModel(model: BusinessModelType): boolean {
+  return (
+    model === "d2c_apparel" ||
+    model === "thrift_resale" ||
+    model === "event_merch"
+  );
 }
 
 export function sanitizeVentureInput(input: VentureInput): SanitizedVentureInput {
   return {
     ...input,
+    model: normalizeLegacyBusinessModel(input.model),
     sellingPriceINR: finiteNonNeg(input.sellingPriceINR),
     rawMaterialCostINR: finiteNonNeg(input.rawMaterialCostINR),
     packagingCostINR: finiteNonNeg(input.packagingCostINR),
@@ -64,14 +94,26 @@ export function sanitizeVentureInput(input: VentureInput): SanitizedVentureInput
     founderHoursMonthly: finiteNonNeg(input.founderHoursMonthly),
     founderHourlyRateINR: finiteNonNeg(input.founderHourlyRateINR),
     startingCapitalINR: finiteNonNeg(input.startingCapitalINR),
+    customTradeMarginPct: clamp(
+      input.customTradeMarginPct ?? QUICK_COMMERCE_BENCHMARKS.defaultTradeMarginPct,
+      0,
+      75
+    ),
   };
 }
 
-function usesCourierShipping(input: SanitizedVentureInput): boolean {
-  if (input.model === "campus_saas" || input.model === "cloud_kitchen") {
+function usesParcelCourier(input: SanitizedVentureInput): boolean {
+  if (isDigitalOrServiceModel(input.model)) return false;
+  if (
+    input.channel === "campus_offline" ||
+    input.channel === "b2b_institutional" ||
+    input.channel === "food_aggregator" ||
+    input.channel === "creator_platform" ||
+    input.channel === "quick_commerce"
+  ) {
     return false;
   }
-  if (input.channel === "campus_offline" || input.channel === "food_aggregator") {
+  if (input.model === "food_kitchen" && input.channel !== "ondc") {
     return false;
   }
   return true;
@@ -79,19 +121,19 @@ function usesCourierShipping(input: SanitizedVentureInput): boolean {
 
 export function getAmazonReferralRate(
   priceINR: number,
-  model: VentureInput["model"]
+  model: BusinessModelType
 ): number {
   if (priceINR <= AMAZON_IN_BENCHMARKS.priceCliffThresholdINR) {
     return AMAZON_IN_BENCHMARKS.referralRateAtOrBelowThreshold;
   }
-  return model === "d2c_apparel" || model === "social_thrift"
+  return isApparelFashionModel(model)
     ? AMAZON_IN_BENCHMARKS.apparelReferralRateAboveThreshold
     : AMAZON_IN_BENCHMARKS.generalReferralRateAboveThreshold;
 }
 
 export function computeAmazonFeesPerUnit(
   priceINR: number,
-  model: VentureInput["model"],
+  model: BusinessModelType,
   annualGrossSalesINR: number
 ): {
   referralRate: number;
@@ -130,7 +172,6 @@ export function computeAmazonFeesPerUnit(
     annualGrossSalesINR > AMAZON_IN_BENCHMARKS.tdsAnnualTurnoverThresholdINR
       ? priceINR * AMAZON_IN_BENCHMARKS.tdsRate
       : 0;
-  const cashLockup = tcsINR + tdsINR;
 
   return {
     referralRate,
@@ -141,7 +182,64 @@ export function computeAmazonFeesPerUnit(
     totalFeeWithGst,
     tcsINR,
     tdsINR,
-    cashLockup,
+    cashLockup: tcsINR + tdsINR,
+  };
+}
+
+export function computeFlipkartFeesPerUnit(
+  priceINR: number,
+  model: BusinessModelType,
+  codSharePct: number,
+  annualGrossSalesINR: number
+): {
+  commissionRate: number;
+  commissionINR: number;
+  fixedFeeINR: number;
+  collectionFeeINR: number;
+  shippingINR: number;
+  gstOnFees: number;
+  totalFeeWithGst: number;
+  cashLockup: number;
+} {
+  if (priceINR <= 0) {
+    return {
+      commissionRate: 0,
+      commissionINR: 0,
+      fixedFeeINR: 0,
+      collectionFeeINR: 0,
+      shippingINR: 0,
+      gstOnFees: 0,
+      totalFeeWithGst: 0,
+      cashLockup: 0,
+    };
+  }
+  const commissionRate = getFlipkartCommissionRate(priceINR, model);
+  const commissionINR = priceINR * commissionRate;
+  const fixedFeeINR = getFlipkartFixedFeeINR(priceINR);
+  const codShare = clamp(codSharePct, 0, 100) / 100;
+  const collectionFeeINR =
+    codShare * FLIPKART_BENCHMARKS.codCollectionFeeINR +
+    (1 - codShare) * FLIPKART_BENCHMARKS.prepaidCollectionFeeINR;
+  const shippingINR = FLIPKART_BENCHMARKS.zonalShippingINR;
+  const baseFees = commissionINR + fixedFeeINR + collectionFeeINR + shippingINR;
+  const gstOnFees = baseFees * FLIPKART_BENCHMARKS.gstOnFeesRate;
+  const totalFeeWithGst = baseFees + gstOnFees;
+
+  const tcsINR = priceINR * FLIPKART_BENCHMARKS.tcsRate;
+  const tdsINR =
+    annualGrossSalesINR > FLIPKART_BENCHMARKS.tdsAnnualTurnoverThresholdINR
+      ? priceINR * FLIPKART_BENCHMARKS.tdsRate
+      : 0;
+
+  return {
+    commissionRate,
+    commissionINR,
+    fixedFeeINR,
+    collectionFeeINR,
+    shippingINR,
+    gstOnFees,
+    totalFeeWithGst,
+    cashLockup: tcsINR + tdsINR,
   };
 }
 
@@ -150,25 +248,39 @@ export function computeEffectiveRtoRate(
   codRtoOverride?: number
 ): number {
   if (
-    input.model === "campus_saas" ||
+    isDigitalOrServiceModel(input.model) ||
     input.channel === "campus_offline" ||
-    input.channel === "food_aggregator"
+    input.channel === "food_aggregator" ||
+    input.channel === "creator_platform" ||
+    input.channel === "b2b_institutional"
   ) {
     return 0;
   }
+
+  if (input.channel === "quick_commerce") {
+    const rawPct =
+      codRtoOverride !== undefined ? codRtoOverride * 100 : input.returnRtoPct;
+    return clamp(Math.min(rawPct, QUICK_COMMERCE_BENCHMARKS.maxRtoPct) / 100, 0, 0.02);
+  }
+
   const codShare = input.codSharePct / 100;
   const prepaidShare = 1 - codShare;
   const codRto = codRtoOverride !== undefined ? codRtoOverride : input.returnRtoPct / 100;
-  const prepaidBenchmarkPct =
-    input.channel === "amazon_in"
-      ? INDIA_RTO_BENCHMARKS.marketplacePrepaidRtoPct
-      : INDIA_RTO_BENCHMARKS.d2cPrepaidRtoPct;
+  const isMarketplace =
+    input.channel === "amazon_in" ||
+    input.channel === "flipkart" ||
+    input.channel === "meesho" ||
+    input.channel === "ondc";
+  const prepaidBenchmarkPct = isMarketplace
+    ? INDIA_RTO_BENCHMARKS.marketplacePrepaidRtoPct
+    : INDIA_RTO_BENCHMARKS.d2cPrepaidRtoPct;
   const prepaidRto = Math.min(codRto, prepaidBenchmarkPct / 100);
   return clamp(codShare * codRto + prepaidShare * prepaidRto, 0, 0.85);
 }
 
 export interface ChannelOrderCostProfile {
   outboundShipping: number;
+  outboundNote: string;
   pgFee: number;
   pgNote: string;
   marketplaceFee: number;
@@ -179,6 +291,7 @@ export interface ChannelOrderCostProfile {
   cashLockup: number;
   adGstMultiplier: number;
   rtoLogisticsBase: number;
+  rtoNoteSuffix: string;
 }
 
 export function computeChannelOrderCostProfile(
@@ -188,75 +301,174 @@ export function computeChannelOrderCostProfile(
   const packaging = input.packagingCostINR;
   const codShare = input.codSharePct / 100;
   const prepaidShare = 1 - codShare;
-  const courierShipped = usesCourierShipping(input);
+  const parcelShipped = usesParcelCourier(input);
+  const annualGross = price * input.expectedMonthlyUnits * 12;
 
-  const outboundShipping =
-    input.channel === "amazon_in" || !courierShipped
-      ? 0
-      : SHIPROCKET_BENCHMARKS.baseFreight500gINR;
-
+  let outboundShipping = 0;
+  let outboundNote = "No parcel shipping needed";
   let pgFee = 0;
   let pgNote = `${RAZORPAY_BENCHMARKS.source} (₹0 fee on direct UPI QR)`;
-  if (input.channel === "d2c_website") {
-    pgFee = price * prepaidShare * RAZORPAY_BENCHMARKS.pgEffectiveFeeRate;
-    pgNote = `${RAZORPAY_BENCHMARKS.source} (2% + 18% GST = 2.36% on ${(prepaidShare * 100).toFixed(0)}% prepaid)`;
-  } else if (input.channel === "food_aggregator") {
-    pgFee = 0;
-    pgNote = "Included inside Zomato / Swiggy fee below";
-  } else if (input.channel === "amazon_in") {
-    pgFee = 0;
-    pgNote = "Included inside Amazon.in closing fee";
-  } else if (input.channel === "instagram_dm") {
-    pgFee = 0;
-    pgNote = `${RAZORPAY_BENCHMARKS.source} (₹0 fee via direct UPI QR on DMs)`;
-  }
-
   let marketplaceFee = 0;
   let marketplaceLabel = "Platform fee + GST";
   let marketplaceNote = "No platform fee on this sales channel";
-  let cashLockup = 0;
-
-  if (input.channel === "amazon_in" && price > 0) {
-    const annualGross = price * input.expectedMonthlyUnits * 12;
-    const amz = computeAmazonFeesPerUnit(price, input.model, annualGross);
-    marketplaceFee = amz.totalFeeWithGst;
-    cashLockup = amz.cashLockup;
-    marketplaceLabel = "Amazon.in fees + 18% GST";
-    marketplaceNote = `${AMAZON_IN_BENCHMARKS.source} (${Math.round(amz.referralRate * 100)}% referral + ₹${amz.closingFee} closing + ₹${amz.weightHandling} weight + 18% GST)`;
-  } else if (input.channel === "food_aggregator" && price > 0) {
-    const agg = computeFoodAggregatorPayout(price, packaging);
-    marketplaceFee = agg.totalFeeWithGstINR;
-    marketplaceLabel = "Zomato / Swiggy fee + 18% GST";
-    marketplaceNote = `${FOOD_AGGREGATOR_BENCHMARKS.source} (25% + 2% + 18% GST on ${formatInrSimple(agg.grossOrderINR)} -> ${formatInrSimple(agg.netPayoutINR)} / ${agg.netPayoutPct.toFixed(1)}% bank payout)`;
-  }
-
   let shippingCodGst = 0;
   let shippingCodGstNote = "No courier GST or COD fee on this channel";
-  if (outboundShipping > 0) {
-    const forwardGst = outboundShipping * SHIPROCKET_BENCHMARKS.gstRate;
-    const usesShiprocketCod =
-      input.channel === "d2c_website" || input.channel === "instagram_dm";
-    const codCourierFeeWithGst = usesShiprocketCod
-      ? codShare *
-        Math.max(SHIPROCKET_BENCHMARKS.codMinFeeINR, price * SHIPROCKET_BENCHMARKS.codPctRate) *
-        (1 + SHIPROCKET_BENCHMARKS.gstRate)
-      : 0;
-    shippingCodGst = forwardGst + codCourierFeeWithGst;
-    shippingCodGstNote = usesShiprocketCod
-      ? `${SHIPROCKET_BENCHMARKS.source} (18% freight GST + ₹36 or 2% COD fee with GST)`
-      : `${SHIPROCKET_BENCHMARKS.source} (18% GST on ₹45 delivery freight)`;
-  }
+  let cashLockup = 0;
+  let rtoNoteSuffix = "two-way shipping + box + 10% damaged stock";
 
   const forwardWithGst =
     SHIPROCKET_BENCHMARKS.baseFreight500gINR * (1 + SHIPROCKET_BENCHMARKS.gstRate);
-  const rtoLogisticsBase = courierShipped
+  let rtoLogisticsBase = parcelShipped
     ? forwardWithGst * 2 +
       SHIPROCKET_BENCHMARKS.rtoPackagingINR +
       SHIPROCKET_BENCHMARKS.rtoHandlingINR
     : SHIPROCKET_BENCHMARKS.rtoPackagingINR + SHIPROCKET_BENCHMARKS.rtoHandlingINR;
 
+  if (input.channel === "amazon_in") {
+    outboundNote = "Bundled inside Amazon.in Easy Ship weight fee";
+    pgNote = "Included inside Amazon.in closing fee";
+    if (price > 0) {
+      const amz = computeAmazonFeesPerUnit(price, input.model, annualGross);
+      marketplaceFee = amz.totalFeeWithGst;
+      cashLockup = amz.cashLockup;
+      marketplaceLabel = "Amazon.in fees + 18% GST";
+      marketplaceNote = `${AMAZON_IN_BENCHMARKS.source} (${Math.round(amz.referralRate * 100)}% referral + ₹${amz.closingFee} closing + ₹${amz.weightHandling} weight + 18% GST)`;
+    }
+  } else if (input.channel === "flipkart") {
+    outboundNote = "Bundled inside Flipkart zonal shipping fee (₹55)";
+    pgNote = "Included inside Flipkart collection fee (₹15 prepaid / ₹25 COD)";
+    if (price > 0) {
+      const fk = computeFlipkartFeesPerUnit(
+        price,
+        input.model,
+        input.codSharePct,
+        annualGross
+      );
+      marketplaceFee = fk.totalFeeWithGst;
+      cashLockup = fk.cashLockup;
+      marketplaceLabel = "Flipkart fees + 18% GST";
+      const fkFreightWithGst =
+        FLIPKART_BENCHMARKS.zonalShippingINR * (1 + FLIPKART_BENCHMARKS.gstOnFeesRate);
+      rtoLogisticsBase =
+        fkFreightWithGst * 2 +
+        SHIPROCKET_BENCHMARKS.rtoPackagingINR +
+        SHIPROCKET_BENCHMARKS.rtoHandlingINR;
+      marketplaceNote = `${FLIPKART_BENCHMARKS.source} (${Math.round(fk.commissionRate * 100)}% comm. + ₹${fk.fixedFeeINR} fixed + ₹${Math.round(fk.collectionFeeINR)} collection + ₹55 ship + 18% GST)`;
+    }
+  } else if (input.channel === "meesho") {
+    outboundShipping = parcelShipped ? MEESHO_BENCHMARKS.forwardShippingINR : 0;
+    outboundNote = parcelShipped
+      ? `${MEESHO_BENCHMARKS.source} (₹60 forward shipping slab)`
+      : "No courier needed for non-parcel offer";
+    pgFee = 0;
+    pgNote = "₹0 collection / gateway fee on Meesho";
+    if (parcelShipped) {
+      shippingCodGst = outboundShipping * MEESHO_BENCHMARKS.gstOnShippingRate;
+      shippingCodGstNote = `${MEESHO_BENCHMARKS.source} (18% GST on ₹60 forward shipping; ₹0 COD fee)`;
+      const returnRate = isApparelFashionModel(input.model)
+        ? MEESHO_BENCHMARKS.apparelCustomerReturnRate
+        : MEESHO_BENCHMARKS.generalCustomerReturnRate;
+      marketplaceFee =
+        returnRate *
+        MEESHO_BENCHMARKS.customerReturnReverseShippingINR *
+        (1 + MEESHO_BENCHMARKS.gstOnShippingRate);
+      marketplaceLabel = "Meesho customer return reserve";
+      marketplaceNote = `0% comm.; ${Math.round(returnRate * 100)}% delivered customer returns × ₹100 reverse + 18% GST`;
+    } else {
+      marketplaceLabel = "Meesho 0% commission";
+      marketplaceNote = "0% commission and ₹0 collection fee";
+    }
+    rtoLogisticsBase = SHIPROCKET_BENCHMARKS.rtoPackagingINR;
+    rtoNoteSuffix = "₹0 RTO courier return fee on Meesho (only box + 10% damaged stock)";
+  } else if (input.channel === "ondc") {
+    const isPhys = !isDigitalOrServiceModel(input.model);
+    outboundShipping = isPhys ? ONDC_BENCHMARKS.physicalCourierINR : 0;
+    outboundNote = isPhys
+      ? `${ONDC_BENCHMARKS.source} (₹50 open-network courier)`
+      : "No physical courier for digital/service delivery";
+    if (isPhys) {
+      shippingCodGst = outboundShipping * ONDC_BENCHMARKS.gstRate;
+      shippingCodGstNote = "18% GST on ₹50 ONDC courier delivery";
+    }
+    pgFee = 0;
+    pgNote = "Payment handling inside Buyer/Seller app fee";
+    marketplaceFee =
+      price * ONDC_BENCHMARKS.combinedAppRate * (1 + ONDC_BENCHMARKS.gstRate);
+    marketplaceLabel = "ONDC apps (5% buyer + 2% seller) + 18% GST";
+    marketplaceNote = `${ONDC_BENCHMARKS.source} (0% ONDC network fee + 7% Buyer/Seller app + 18% GST)`;
+  } else if (input.channel === "quick_commerce") {
+    outboundNote = "Fulfilled from Blinkit / Zepto / Instamart dark store";
+    pgNote = "Settled monthly via quick-commerce trade payout";
+    const tradePct = input.customTradeMarginPct;
+    const tradeFee = price * (tradePct / 100);
+    const adsAllowance = price * QUICK_COMMERCE_BENCHMARKS.inAppAdsAllowanceRate;
+    marketplaceFee = tradeFee + adsAllowance;
+    marketplaceLabel = `Quick Commerce (${Math.round(tradePct)}% + 12% ads)`;
+    marketplaceNote = `${QUICK_COMMERCE_BENCHMARKS.rangeNote}; + 12% in-app ads allowance`;
+    rtoNoteSuffix = "<2% dark-store damage/return allowance";
+  } else if (input.channel === "food_aggregator") {
+    outboundNote = "Delivered by Zomato / Swiggy rider";
+    pgNote = "Included inside Zomato / Swiggy fee below";
+    if (price > 0) {
+      const agg = computeFoodAggregatorPayout(price, packaging);
+      marketplaceFee = agg.totalFeeWithGstINR;
+      marketplaceLabel = "Zomato / Swiggy fee + 18% GST";
+      marketplaceNote = `${FOOD_AGGREGATOR_BENCHMARKS.source} (25% + 2% + 18% GST on ${formatInrSimple(agg.grossOrderINR)} -> ${formatInrSimple(agg.netPayoutINR)} / ${agg.netPayoutPct.toFixed(1)}% bank payout)`;
+    }
+  } else if (input.channel === "creator_platform") {
+    outboundNote = "Instant digital or booking delivery (₹0 courier)";
+    pgFee =
+      price *
+      CREATOR_PLATFORM_BENCHMARKS.inrGatewayRate *
+      (1 + CREATOR_PLATFORM_BENCHMARKS.gstOnFeesRate);
+    pgNote = `${CREATOR_PLATFORM_BENCHMARKS.source} (2% INR gateway + 18% GST = 2.36%)`;
+    marketplaceFee =
+      price *
+      CREATOR_PLATFORM_BENCHMARKS.platformFeeRate *
+      (1 + CREATOR_PLATFORM_BENCHMARKS.gstOnFeesRate);
+    marketplaceLabel = "Creator platform (10% + 18% GST)";
+    marketplaceNote = `${CREATOR_PLATFORM_BENCHMARKS.source} (10% Topmate/Cosmofeed/SuperProfile + 18% GST)`;
+  } else if (input.channel === "b2b_institutional") {
+    outboundNote = "Bulk college/corporate drop or buyer-paid freight";
+    pgNote = "0% fee on Direct UPI / NEFT bank transfer";
+    marketplaceLabel = "B2B institutional settlement";
+    marketplaceNote = "0% platform commission and 0% COD return risk";
+  } else {
+    // Own website, Instagram DM, WhatsApp Business, Direct UPI, Campus offline
+    if (parcelShipped) {
+      outboundShipping = SHIPROCKET_BENCHMARKS.baseFreight500gINR;
+      outboundNote = `${SHIPROCKET_BENCHMARKS.source} (₹45 base 500g freight)`;
+      const forwardGst = outboundShipping * SHIPROCKET_BENCHMARKS.gstRate;
+      const usesShiprocketCod =
+        input.channel === "d2c_website" ||
+        input.channel === "instagram_dm" ||
+        input.channel === "whatsapp_business";
+      const codCourierFeeWithGst = usesShiprocketCod
+        ? codShare *
+          Math.max(SHIPROCKET_BENCHMARKS.codMinFeeINR, price * SHIPROCKET_BENCHMARKS.codPctRate) *
+          (1 + SHIPROCKET_BENCHMARKS.gstRate)
+        : 0;
+      shippingCodGst = forwardGst + codCourierFeeWithGst;
+      shippingCodGstNote = usesShiprocketCod
+        ? `${SHIPROCKET_BENCHMARKS.source} (18% freight GST + ₹36 or 2% COD fee with GST)`
+        : `${SHIPROCKET_BENCHMARKS.source} (18% GST on ₹45 delivery freight)`;
+    }
+
+    if (input.channel === "d2c_website") {
+      pgFee = price * prepaidShare * RAZORPAY_BENCHMARKS.pgEffectiveFeeRate;
+      pgNote = `${RAZORPAY_BENCHMARKS.source} (2% + 18% GST = 2.36% on ${(prepaidShare * 100).toFixed(0)}% prepaid)`;
+    } else if (input.channel === "whatsapp_business") {
+      pgFee = price * prepaidShare * WHATSAPP_BUSINESS_BENCHMARKS.pgEffectiveFeeRate;
+      pgNote = `${WHATSAPP_BUSINESS_BENCHMARKS.source} (₹0 app fee; 0% Direct UPI QR or 2.36% PG link)`;
+    } else if (input.channel === "instagram_dm") {
+      pgFee = 0;
+      pgNote = `${RAZORPAY_BENCHMARKS.source} (₹0 fee via direct UPI QR on DMs)`;
+    }
+  }
+
   return {
     outboundShipping,
+    outboundNote,
     pgFee,
     pgNote,
     marketplaceFee,
@@ -267,6 +479,7 @@ export function computeChannelOrderCostProfile(
     cashLockup,
     adGstMultiplier: input.gstRegistered ? 1 : 1 + META_ADS_BENCHMARKS.gstRate,
     rtoLogisticsBase,
+    rtoNoteSuffix,
   };
 }
 
@@ -299,14 +512,6 @@ function computeUnitEconomics(input: SanitizedVentureInput): UnitEconomicsSnapsh
   const profile = computeChannelOrderCostProfile(input);
 
   const outboundShipping = profile.outboundShipping;
-  const outboundNote =
-    input.channel === "amazon_in"
-      ? "Bundled inside Amazon.in shipping weight fee"
-      : input.channel === "food_aggregator"
-        ? "Delivered by Zomato / Swiggy rider"
-        : outboundShipping > 0
-          ? `${SHIPROCKET_BENCHMARKS.source} (₹45 base 500g freight)`
-          : "No courier shipping needed";
 
   const rtoLoadedPerEvent =
     effectiveRtoRate > 0
@@ -358,7 +563,7 @@ function computeUnitEconomics(input: SanitizedVentureInput): UnitEconomicsSnapsh
       category: "obvious",
       perUnitINR: round2(outboundShipping),
       pctOfPrice: pct(outboundShipping),
-      sourceNote: outboundNote,
+      sourceNote: profile.outboundNote,
     },
     {
       key: "pg_fee",
@@ -390,7 +595,7 @@ function computeUnitEconomics(input: SanitizedVentureInput): UnitEconomicsSnapsh
       category: "quiet",
       perUnitINR: round2(rtoLossPerDeliveredUnit),
       pctOfPrice: pct(rtoLossPerDeliveredUnit),
-      sourceNote: `${INDIA_RTO_BENCHMARKS.source} (${(effectiveRtoRate * 100).toFixed(1)}% return rate; two-way shipping + 10% damaged stock)`,
+      sourceNote: `${INDIA_RTO_BENCHMARKS.source} (${(effectiveRtoRate * 100).toFixed(1)}% return rate; ${profile.rtoNoteSuffix})`,
     },
     {
       key: "wastage",
@@ -504,14 +709,61 @@ function computeUnitEconomics(input: SanitizedVentureInput): UnitEconomicsSnapsh
 }
 
 function detectPriceCliff(input: SanitizedVentureInput): PriceCliffWarning {
+  if (input.channel === "flipkart") {
+    if (isApparelFashionModel(input.model) || input.sellingPriceINR <= 1000) {
+      return {
+        triggered: false,
+        title: "No Flipkart Fee Jump",
+        explanation: isApparelFashionModel(input.model)
+          ? "Flipkart Fashion keeps 0% commission even above ₹1,000 (July 8, 2026 rule)."
+          : "Price is ₹1,000 or less, keeping Flipkart commission at 0%.",
+        suggestedPriceINR: input.sellingPriceINR,
+        netGainPerUnitINR: 0,
+      };
+    }
+
+    const annualGross = input.sellingPriceINR * input.expectedMonthlyUnits * 12;
+    const fkCur = computeFlipkartFeesPerUnit(
+      input.sellingPriceINR,
+      input.model,
+      input.codSharePct,
+      annualGross
+    );
+    const fk999 = computeFlipkartFeesPerUnit(
+      999,
+      input.model,
+      input.codSharePct,
+      999 * input.expectedMonthlyUnits * 12
+    );
+    const netCur = input.sellingPriceINR - fkCur.totalFeeWithGst;
+    const net999 = 999 - fk999.totalFeeWithGst;
+    const netGain = net999 - netCur;
+    if (netGain <= 0) {
+      return {
+        triggered: false,
+        title: "Above Flipkart ₹1,000 Fee Jump",
+        explanation: `At ${formatInrSimple(input.sellingPriceINR)}, the higher price outweighs Flipkart's 12% category commission vs ₹999.`,
+        suggestedPriceINR: input.sellingPriceINR,
+        netGainPerUnitINR: 0,
+      };
+    }
+    return {
+      triggered: true,
+      title: "Flipkart ₹1,000 Fee Jump Detected",
+      explanation: `Pricing at ${formatInrSimple(input.sellingPriceINR)} triggers a 12% commission + ₹45 fixed fee. Dropping to ₹999 keeps 0% commission and earns ${formatInrSimple(netGain)} MORE per order.`,
+      suggestedPriceINR: 999,
+      netGainPerUnitINR: round2(netGain),
+    };
+  }
+
   if (input.channel !== "amazon_in" || input.sellingPriceINR <= 1000) {
     return {
       triggered: false,
-      title: "No Amazon Fee Jump",
+      title: "No Marketplace Fee Jump",
       explanation:
         input.channel === "amazon_in"
           ? "Price is ₹1,000 or less, keeping your Amazon.in referral fee at 0%."
-          : "Amazon.in ₹1,000 fee jump does not apply to this channel.",
+          : "₹1,000 referral fee jump does not apply to this channel.",
       suggestedPriceINR: input.sellingPriceINR,
       netGainPerUnitINR: 0,
     };
@@ -663,6 +915,7 @@ function hashInputSeed(input: SanitizedVentureInput): number {
     input.codSharePct,
     input.returnRtoPct,
     input.wastagePct,
+    input.customTradeMarginPct,
   ];
   for (let i = 0; i < nums.length; i++) {
     h ^= Math.round(nums[i] * 100);
@@ -844,16 +1097,20 @@ function generateMentorFixes(
   }> = [];
 
   if (priceCliff.triggered) {
-    const pctLabel = Math.round(
-      getAmazonReferralRate(input.sellingPriceINR, input.model) * 100
-    );
+    const channelLabel = input.channel === "flipkart" ? "Flipkart" : "Amazon.in";
+    const pctLabel =
+      input.channel === "flipkart"
+        ? 12
+        : Math.round(getAmazonReferralRate(input.sellingPriceINR, input.model) * 100);
     candidates.push({
       id: "fix-price-cliff",
       title: `Drop Price to ₹999 (Save ₹${Math.round(priceCliff.netGainPerUnitINR)}/order)`,
       action:
         "Lower price from ₹" +
         Math.round(input.sellingPriceINR) +
-        " to ₹999 so Amazon.in charges 0% referral fee instead of " +
+        " to ₹999 so " +
+        channelLabel +
+        " charges 0% fee instead of " +
         pctLabel +
         "%.",
       patchedFields: { sellingPriceINR: 999 },

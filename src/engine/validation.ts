@@ -1,9 +1,16 @@
 import { z } from "zod";
 import type {
+  AnalyzeIdeaResponse,
+  BusinessModelType,
   BuyerPersonaId,
   MentorFix,
+  MentorHistoryTurn,
+  MentorProposedAction,
+  MentorTabTarget,
+  MentorWorkspaceContext,
   NegotiationOffer,
   NegotiationTurn,
+  SalesChannel,
   SimulationResult,
   SpendLogEntry,
   VentureInput,
@@ -16,21 +23,35 @@ const finiteNumber = (min = 0, max = Number.MAX_SAFE_INTEGER) =>
     .min(min)
     .max(max);
 
-export const businessModelSchema = z.enum([
+export const businessModelSchema: z.ZodType<BusinessModelType> = z.enum([
   "d2c_apparel",
-  "cloud_kitchen",
-  "campus_saas",
-  "social_thrift",
-  "custom",
+  "food_kitchen",
+  "homemade_artisan",
+  "thrift_resale",
+  "micro_saas",
+  "digital_products",
+  "freelance_agency",
+  "campus_service",
+  "event_merch",
+  "fmcg_snacks",
+  "rental_sharing",
+  "custom_other",
 ]);
 
-export const salesChannelSchema = z.enum([
-  "direct_upi",
-  "d2c_website",
+export const salesChannelSchema: z.ZodType<SalesChannel> = z.enum([
   "amazon_in",
+  "flipkart",
+  "meesho",
+  "ondc",
+  "quick_commerce",
+  "d2c_website",
   "instagram_dm",
-  "campus_offline",
+  "whatsapp_business",
   "food_aggregator",
+  "creator_platform",
+  "direct_upi",
+  "campus_offline",
+  "b2b_institutional",
 ]);
 
 const ventureInputObjectSchema = z.object({
@@ -50,7 +71,35 @@ const ventureInputObjectSchema = z.object({
   founderHourlyRateINR: finiteNumber(0, 50_000),
   gstRegistered: z.boolean(),
   startingCapitalINR: finiteNumber(0, 50_000_000),
+  ideaDescription: z.string().trim().max(1000).optional(),
+  customTradeMarginPct: finiteNumber(0, 75).optional(),
+  customFirstSteps: z.array(z.string().trim().min(1).max(200)).max(6).optional(),
 });
+
+const LEGACY_MODEL_MAP: Record<string, BusinessModelType> = {
+  cloud_kitchen: "food_kitchen",
+  campus_saas: "micro_saas",
+  social_thrift: "thrift_resale",
+  custom: "custom_other",
+};
+
+export function normalizeLegacyBusinessModel(raw: unknown): BusinessModelType {
+  if (typeof raw !== "string") return "custom_other";
+  if (raw in LEGACY_MODEL_MAP) return LEGACY_MODEL_MAP[raw];
+  const parsed = businessModelSchema.safeParse(raw);
+  return parsed.success ? parsed.data : "custom_other";
+}
+
+export function normalizeLegacyVentureInput(raw: unknown): VentureInput | null {
+  if (!raw || typeof raw !== "object") return null;
+  const rec = raw as Record<string, unknown>;
+  const candidate = {
+    ...rec,
+    model: normalizeLegacyBusinessModel(rec.model),
+  };
+  const parsed = ventureInputSchema.safeParse(candidate);
+  return parsed.success ? parsed.data : null;
+}
 
 export const ventureInputSchema: z.ZodType<VentureInput> =
   ventureInputObjectSchema;
@@ -154,13 +203,130 @@ export const simulationResultSchema: z.ZodType<SimulationResult> = z.object({
   readiness: readinessBreakdownSchema,
 });
 
+export const mentorHistoryTurnSchema: z.ZodType<MentorHistoryTurn> = z.object({
+  role: z.enum(["user", "assistant"]),
+  text: z.string().trim().min(1).max(600),
+});
+
+export const mentorWorkspaceContextSchema: z.ZodType<MentorWorkspaceContext> =
+  z.object({
+    completedMilestones: finiteNumber(0, 50),
+    totalMilestones: finiteNumber(0, 50),
+    spentINR: finiteNumber(0, 100_000_000),
+    earnedINR: finiteNumber(0, 100_000_000),
+    spendDriftPct: finiteNumber(-100, 10_000),
+    ruinProbPct: finiteNumber(0, 100).optional(),
+    minViablePriceINR: finiteNumber(0, 1_000_000).optional(),
+    savedVentureNames: z
+      .array(z.string().trim().min(1).max(120))
+      .max(20)
+      .optional(),
+  });
+
 export const mentorQuestionPayloadSchema = z.object({
   input: ventureInputSchema,
   simulation: simulationResultSchema,
-  question: z.string().trim().min(1).max(400),
+  question: z.string().trim().min(1).max(500),
+  history: z.array(mentorHistoryTurnSchema).max(8).optional(),
+  workspaceContext: mentorWorkspaceContextSchema.optional(),
 });
 
 export type MentorQuestionPayload = z.infer<typeof mentorQuestionPayloadSchema>;
+
+const VALID_MENTOR_TABS: readonly MentorTabTarget[] = [
+  "simulator",
+  "risk",
+  "buyer",
+  "route",
+  "cohort",
+];
+
+function clampFinite(val: unknown, min: number, max: number, decimals = 0): number | undefined {
+  if (typeof val !== "number" || !Number.isFinite(val)) return undefined;
+  const clamped = Math.min(max, Math.max(min, val));
+  const factor = 10 ** decimals;
+  return Math.round(clamped * factor) / factor;
+}
+
+/**
+ * OWASP LLM02 / LLM06 strict output sanitizer for LLM-proposed simulator actions.
+ * Strips unknown keys, clamps all numeric patches to valid bounds, and rejects invalid tabs/types.
+ */
+export function sanitizeMentorProposedAction(raw: unknown): MentorProposedAction | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const rec = raw as Record<string, unknown>;
+
+  const rawLabel = typeof rec.label === "string" ? sanitizeUntrustedText(rec.label).slice(0, 80) : "";
+  if (rawLabel.length < 2) return null;
+
+  const type = rec.type;
+  if (type === "apply_preorder") {
+    return { label: rawLabel, type: "apply_preorder" };
+  }
+
+  if (type === "switch_tab") {
+    const rawTab = typeof rec.targetTab === "string" ? rec.targetTab : "";
+    if (!VALID_MENTOR_TABS.includes(rawTab as MentorTabTarget)) return null;
+    return {
+      label: rawLabel,
+      type: "switch_tab",
+      targetTab: rawTab as MentorTabTarget,
+    };
+  }
+
+  if (type === "update_inputs") {
+    const rawPatch = rec.patch;
+    if (!rawPatch || typeof rawPatch !== "object" || Array.isArray(rawPatch)) return null;
+    const p = rawPatch as Record<string, unknown>;
+    const safePatch: Partial<VentureInput> = {};
+
+    const numRules: Array<[keyof VentureInput, number, number, number]> = [
+      ["sellingPriceINR", 1, 500_000, 0],
+      ["rawMaterialCostINR", 0, 500_000, 0],
+      ["packagingCostINR", 0, 50_000, 0],
+      ["monthlyFixedCostINR", 0, 1_000_000, 0],
+      ["marketingSpendMonthlyINR", 0, 1_000_000, 0],
+      ["expectedMonthlyUnits", 1, 100_000, 0],
+      ["codSharePct", 0, 100, 0],
+      ["returnRtoPct", 0, 85, 1],
+      ["wastagePct", 0, 95, 1],
+      ["founderHoursMonthly", 0, 744, 0],
+      ["founderHourlyRateINR", 0, 50_000, 0],
+      ["startingCapitalINR", 0, 50_000_000, 0],
+      ["customTradeMarginPct", 0, 75, 0],
+    ];
+
+    for (const [key, min, max, dec] of numRules) {
+      if (key in p) {
+        const cleaned = clampFinite(p[key], min, max, dec);
+        if (cleaned !== undefined) {
+          (safePatch as Record<string, unknown>)[key] = cleaned;
+        }
+      }
+    }
+
+    if (typeof p.gstRegistered === "boolean") {
+      safePatch.gstRegistered = p.gstRegistered;
+    }
+    if ("channel" in p) {
+      const ch = salesChannelSchema.safeParse(p.channel);
+      if (ch.success) safePatch.channel = ch.data;
+    }
+    if ("model" in p) {
+      const bm = businessModelSchema.safeParse(p.model);
+      if (bm.success) safePatch.model = bm.data;
+    }
+
+    if (Object.keys(safePatch).length === 0) return null;
+    return {
+      label: rawLabel,
+      type: "update_inputs",
+      patch: safePatch,
+    };
+  }
+
+  return null;
+}
 
 /**
  * Strips ASCII control characters and angle brackets from untrusted user text
@@ -398,3 +564,49 @@ export const negotiatePayloadSchema = z.object({
 });
 
 export type NegotiatePayload = z.infer<typeof negotiatePayloadSchema>;
+
+export const analyzeIdeaRequestSchema = z.object({
+  ideaDescription: z
+    .string()
+    .trim()
+    .min(15, "Please describe your idea in at least 15 characters.")
+    .max(1000, "Keep your idea description under 1,000 characters."),
+});
+
+export type AnalyzeIdeaRequest = z.infer<typeof analyzeIdeaRequestSchema>;
+
+export const analyzeIdeaOutputSchema: z.ZodType<Omit<AnalyzeIdeaResponse, "mode">> =
+  z.object({
+    ventureName: z.string().trim().min(2).max(120),
+    businessModel: businessModelSchema,
+    salesChannel: salesChannelSchema,
+    sellingPriceINR: finiteNumber(1, 500_000),
+    rawMaterialCostINR: finiteNumber(0, 500_000),
+    packagingCostINR: finiteNumber(0, 50_000),
+    expectedMonthlyUnits: finiteNumber(1, 100_000),
+    startingCapitalINR: finiteNumber(0, 10_000_000),
+    codSharePct: finiteNumber(0, 100),
+    marketingSpendMonthlyINR: finiteNumber(0, 1_000_000),
+    founderHoursMonthly: finiteNumber(1, 400),
+    tailoredRisks: z.tuple([
+      z.string().trim().min(4).max(200),
+      z.string().trim().min(4).max(200),
+      z.string().trim().min(4).max(200),
+    ]),
+    customFirstSteps: z.tuple([
+      z.string().trim().min(4).max(200),
+      z.string().trim().min(4).max(200),
+      z.string().trim().min(4).max(200),
+      z.string().trim().min(4).max(200),
+    ]),
+    reasoning: z.string().trim().min(4).max(320),
+  });
+
+export function sanitizeIdeaDescription(raw: string): string {
+  return raw
+    .replace(/[\u0000-\u001F\u007F]/g, " ")
+    .replace(/[<>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 1000);
+}

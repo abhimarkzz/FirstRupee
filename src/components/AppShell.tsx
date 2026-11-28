@@ -2,10 +2,19 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { ECellCohortRow, SpendLogEntry, VentureInput } from "@/types/contracts";
+import type {
+  ECellCohortRow,
+  MentorWorkspaceContext,
+  SpendLogEntry,
+  VentureInput,
+} from "@/types/contracts";
 import { VENTURE_PRESETS } from "@/data/benchmarks-2026";
-import { runSimulation } from "@/engine/simulator";
-import { generateFirstSaleRoadmap } from "@/engine/drift";
+import { isDigitalOrServiceModel, runSimulation } from "@/engine/simulator";
+import { computeDrift, generateFirstSaleRoadmap } from "@/engine/drift";
+import {
+  runFirst100OrdersRuin,
+  solveMinimumViablePrice,
+} from "@/engine/risk-pricing";
 import { createClient } from "@/lib/supabase/client";
 import {
   KEY_CUSTOM_VENTURES,
@@ -166,6 +175,23 @@ export function AppShell({ initialUser = null, initialProfile = null }: AppShell
         .reduce((s, l) => s + l.amountINR, 0),
     [log]
   );
+
+  const workspaceContext = useMemo<MentorWorkspaceContext>(() => {
+    const day = currentDay(log);
+    const drift = computeDrift(log, plannedMonthlySpend(input), day);
+    const ruin = runFirst100OrdersRuin(input);
+    const revPrice = solveMinimumViablePrice(input, 15);
+    return {
+      completedMilestones: completed,
+      totalMilestones: roadmap.length,
+      spentINR: drift.totalSpentINR,
+      earnedINR: drift.totalEarnedINR,
+      spendDriftPct: drift.driftPct,
+      ruinProbPct: ruin.ruinProbabilityPct,
+      minViablePriceINR: revPrice.minViablePriceINR ?? undefined,
+      savedVentureNames: customVentures.map((v) => v.label).slice(0, 12),
+    };
+  }, [log, input, completed, roadmap.length, customVentures]);
 
   useEffect(() => {
     if (!loaded.current || !user || !activeVentureId) return;
@@ -424,7 +450,23 @@ export function AppShell({ initialUser = null, initialProfile = null }: AppShell
             />
           )}
         </main>
-        <MentorRail input={input} result={result} />
+        <MentorRail
+          input={input}
+          result={result}
+          user={user}
+          workspaceContext={workspaceContext}
+          onUpdateInput={updateInput}
+          onSwitchTab={setTab}
+          onApplyPreOrder={() =>
+            updateInput({
+              channel: isDigitalOrServiceModel(input.model)
+                ? input.channel
+                : "direct_upi",
+              codSharePct: 0,
+              marketingSpendMonthlyINR: Math.min(input.marketingSpendMonthlyINR, 5000),
+            })
+          }
+        />
       </div>
     </div>
   );

@@ -9,6 +9,7 @@ import { FragilityTornado } from "./FragilityTornado";
 import { MonteCarloChart } from "./MonteCarloChart";
 import { MentorFixStrip } from "./MentorFixStrip";
 import { ExportReportButton } from "./ExportReportButton";
+import { IdeaDescriptionBox } from "./IdeaDescriptionBox";
 import type { VentureListItem } from "./route-helpers";
 import { inr } from "./format";
 
@@ -63,6 +64,11 @@ export function SimulatorWorkbench({
           <h1 className="text-2xl font-bold sm:text-3xl">{input.name}</h1>
           <ExportReportButton input={input} result={result} />
         </div>
+
+        <IdeaDescriptionBox
+          initialDescription={input.ideaDescription ?? ""}
+          onApplyAnalyzedVenture={(newInput) => onCreateVenture(newInput)}
+        />
 
         <KpiStrip r={result} input={input} />
         <PriceCliffWarning cliff={result.priceCliff} onTest={(p) => onChange({ sellingPriceINR: p })} />

@@ -16,6 +16,8 @@ import {
   computeEffectiveRtoRate,
   evaluateQuickEconomics,
   getAmazonReferralRate,
+  isApparelFashionModel,
+  isDigitalOrServiceModel,
   runSimulation,
   sanitizeVentureInput,
 } from "./simulator";
@@ -298,7 +300,7 @@ export function solveMinimumViablePrice(
   const safeTarget = clamp(targetMarginPct, 0, 75);
   const maxPrice = 50000;
 
-  if (input.channel !== "amazon_in") {
+  if (input.channel !== "amazon_in" && !(input.channel === "flipkart" && !isApparelFashionModel(input.model))) {
     const minPrice = binarySearchPriceRange(input, 50, maxPrice, safeTarget);
     if (minPrice === null) {
       const cap = evaluateQuickEconomics({ ...input, sellingPriceINR: maxPrice });
@@ -353,13 +355,17 @@ export function solveMinimumViablePrice(
     }
   }
 
-  const refPct = Math.round(getAmazonReferralRate(1050, input.model) * 100);
+  const refPct =
+    input.channel === "flipkart"
+      ? 12
+      : Math.round(getAmazonReferralRate(1050, input.model) * 100);
+  const platformName = input.channel === "flipkart" ? "Flipkart" : "Amazon";
   let deadZoneNote: string | null = null;
   if (hasDeadZone) {
     deadZoneNote =
       chosen !== null && chosen <= 1000
-        ? `Amazon fee dead zone: pricing between ₹1,001 and ₹${deadZoneCeiling} earns less than ₹999 (${round2(margin999)}% profit) because of the ${refPct}% fee + ₹79 closing fee jump.`
-        : `Amazon fee dead zone (₹1,001–₹${deadZoneCeiling}) earns less than ₹999 (${round2(margin999)}% profit); the safest price jumps above ₹${deadZoneCeiling} to reach your ${round2(safeTarget)}% goal.`;
+        ? `${platformName} fee dead zone: pricing between ₹1,001 and ₹${deadZoneCeiling} earns less than ₹999 (${round2(margin999)}% profit) due to the ${refPct}% fee jump.`
+        : `${platformName} fee dead zone (₹1,001–₹${deadZoneCeiling}) earns less than ₹999 (${round2(margin999)}% profit); the safest price jumps above ₹${deadZoneCeiling} to reach your ${round2(safeTarget)}% goal.`;
   }
 
   if (chosen === null) {
@@ -399,7 +405,7 @@ export function comparePreOrderVsBulk(
   const bulkUnits = Math.min(100, Math.max(50, Math.round(expectedUnits)));
   const preOrderUnits = 15;
 
-  const isDigital = input.model === "campus_saas";
+  const isDigital = isDigitalOrServiceModel(input.model);
   const bulkInventoryCash = isDigital ? 0 : bulkUnits * (rawMaterial + packaging);
   const bulkCashAtRiskINR = Math.round(bulkInventoryCash + marketingWithGst + fixed);
 

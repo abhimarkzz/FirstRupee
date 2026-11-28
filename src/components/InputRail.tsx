@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import type { SalesChannel, VentureInput } from "@/types/contracts";
-import { CHANNEL_OPTIONS, type VentureListItem } from "./route-helpers";
+import type { BusinessModelType, SalesChannel, VentureInput } from "@/types/contracts";
+import { CHANNEL_OPTIONS, MODEL_OPTIONS, type VentureListItem } from "./route-helpers";
 import { count, inr } from "./format";
 import { NewVentureModal } from "./NewVentureModal";
 
@@ -140,6 +140,18 @@ export function InputRail({
           <Slider id="in-cogs" label="Product Cost" value={input.rawMaterialCostINR} min={0} max={1500} step={1} badge={inr(input.rawMaterialCostINR)} onChange={(n) => onChange({ rawMaterialCostINR: n })} />
           <Slider id="in-pkg" label="Packaging cost" value={input.packagingCostINR} min={0} max={200} step={2} badge={inr(input.packagingCostINR)} onChange={(n) => onChange({ packagingCostINR: n })} />
           <div>
+            <label htmlFor="in-model" className="mb-1 block font-medium">
+              Business type
+            </label>
+            <select id="in-model" className="select" value={input.model} onChange={(e) => onChange({ model: e.target.value as BusinessModelType })}>
+              {MODEL_OPTIONS.map((m) => (
+                <option key={m.value} value={m.value}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
             <label htmlFor="in-channel" className="mb-1 block font-medium">
               Where you sell
             </label>
@@ -151,6 +163,23 @@ export function InputRail({
               ))}
             </select>
           </div>
+          {input.channel === "quick_commerce" && (
+            <div>
+              <Slider
+                id="in-qcom-margin"
+                label="Quick-commerce trade margin"
+                value={input.customTradeMarginPct ?? 35}
+                min={20}
+                max={50}
+                step={1}
+                badge={`${count(input.customTradeMarginPct ?? 35)}%`}
+                onChange={(n) => onChange({ customTradeMarginPct: n })}
+              />
+              <p className="m-0 mt-1 text-xs text-muted">
+                Negotiated per brand — reported 20%–45% range (+ 12% in-app ads).
+              </p>
+            </div>
+          )}
         </fieldset>
 
         <fieldset className="m-0 space-y-2 border-0 p-0">

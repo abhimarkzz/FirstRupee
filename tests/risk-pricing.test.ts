@@ -81,7 +81,7 @@ describe("FirstRupee Risk & Pricing Engine", () => {
 
     const zeroEdge: VentureInput = {
       name: "Zero Edge",
-      model: "custom",
+      model: "custom_other",
       channel: "direct_upi",
       sellingPriceINR: 0,
       rawMaterialCostINR: 0,

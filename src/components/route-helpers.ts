@@ -1,20 +1,41 @@
-import type { BusinessModelType, SalesChannel, SpendLogEntry, VentureInput } from "@/types/contracts";
+import type {
+  BusinessModelType,
+  SalesChannel,
+  SpendLogEntry,
+  VentureInput,
+} from "@/types/contracts";
+import { INDIA_RTO_BENCHMARKS, QUICK_COMMERCE_BENCHMARKS } from "@/data/benchmarks-2026";
+import { isApparelFashionModel, isDigitalOrServiceModel } from "@/engine/simulator";
 
 export const CHANNEL_OPTIONS: { value: SalesChannel; label: string }[] = [
-  { value: "direct_upi", label: "Direct UPI" },
-  { value: "d2c_website", label: "Own Website" },
   { value: "amazon_in", label: "Amazon.in" },
-  { value: "food_aggregator", label: "Zomato / Swiggy" },
+  { value: "flipkart", label: "Flipkart" },
+  { value: "meesho", label: "Meesho" },
+  { value: "ondc", label: "ONDC" },
+  { value: "quick_commerce", label: "Blinkit / Zepto / Instamart" },
+  { value: "d2c_website", label: "Own Website (D2C)" },
   { value: "instagram_dm", label: "Instagram DMs" },
+  { value: "whatsapp_business", label: "WhatsApp Business" },
+  { value: "food_aggregator", label: "Zomato / Swiggy" },
+  { value: "creator_platform", label: "Topmate / Cosmofeed / SuperProfile" },
+  { value: "direct_upi", label: "Direct UPI / Bank QR" },
   { value: "campus_offline", label: "Campus Stall / Offline" },
+  { value: "b2b_institutional", label: "B2B / College & Corporate Bulk" },
 ];
 
 export const MODEL_OPTIONS: { value: BusinessModelType; label: string }[] = [
-  { value: "d2c_apparel", label: "Clothing Brand" },
-  { value: "cloud_kitchen", label: "Food / Cloud Kitchen" },
-  { value: "campus_saas", label: "Campus Software / Notes" },
-  { value: "social_thrift", label: "Thrift Store" },
-  { value: "custom", label: "Other Business" },
+  { value: "d2c_apparel", label: "Clothing & Apparel" },
+  { value: "food_kitchen", label: "Food & Cloud Kitchen" },
+  { value: "homemade_artisan", label: "Homemade & Artisan Goods" },
+  { value: "thrift_resale", label: "Thrift & Reselling" },
+  { value: "micro_saas", label: "Software / App / AI Tool" },
+  { value: "digital_products", label: "Notes, Courses & Digital Goods" },
+  { value: "freelance_agency", label: "Freelance, Design & Agency" },
+  { value: "campus_service", label: "Local / Campus Service" },
+  { value: "event_merch", label: "College Events & Fest Merch" },
+  { value: "fmcg_snacks", label: "Packaged Snacks & Beverages" },
+  { value: "rental_sharing", label: "Rentals & Peer Sharing" },
+  { value: "custom_other", label: "Other / Custom Business" },
 ];
 
 export interface VentureListItem {
@@ -37,12 +58,24 @@ export function buildVentureFromQuickForm(fields: {
   rawMaterialCostINR: number;
   startingCapitalINR: number;
 }): VentureInput {
-  const isSaas = fields.model === "campus_saas";
-  const isKitchen = fields.model === "cloud_kitchen" || fields.channel === "food_aggregator";
-  const isOffline =
+  const isDigital = isDigitalOrServiceModel(fields.model);
+  const isKitchen = fields.model === "food_kitchen" || fields.channel === "food_aggregator";
+  const isFashion = isApparelFashionModel(fields.model);
+  const isQcom = fields.channel === "quick_commerce";
+  const isZeroCodChannel =
+    isDigital ||
     fields.channel === "campus_offline" ||
     fields.channel === "direct_upi" ||
-    fields.channel === "food_aggregator";
+    fields.channel === "food_aggregator" ||
+    fields.channel === "creator_platform" ||
+    fields.channel === "b2b_institutional" ||
+    isQcom;
+
+  const isMarketplace =
+    fields.channel === "amazon_in" ||
+    fields.channel === "flipkart" ||
+    fields.channel === "meesho" ||
+    fields.channel === "ondc";
 
   return {
     name: fields.name.trim(),
@@ -50,17 +83,28 @@ export function buildVentureFromQuickForm(fields: {
     channel: fields.channel,
     sellingPriceINR: fields.sellingPriceINR,
     rawMaterialCostINR: fields.rawMaterialCostINR,
-    packagingCostINR: isSaas ? 0 : isKitchen ? 10 : 25,
-    monthlyFixedCostINR: isSaas ? 2000 : isKitchen ? 6000 : 4000,
-    marketingSpendMonthlyINR: isSaas ? 3000 : 6000,
-    expectedMonthlyUnits: isSaas ? 120 : isKitchen ? 200 : 80,
-    codSharePct: isSaas || isOffline ? 0 : 45,
-    returnRtoPct: isSaas || isOffline ? 0 : fields.model === "d2c_apparel" ? 28 : 24,
-    wastagePct: isSaas ? 0 : isKitchen ? 8 : 4,
+    packagingCostINR: isDigital ? 0 : isKitchen ? 10 : 25,
+    monthlyFixedCostINR: isDigital ? 2000 : isKitchen ? 6000 : 4000,
+    marketingSpendMonthlyINR: isDigital ? 3000 : 6000,
+    expectedMonthlyUnits: isDigital ? 120 : isKitchen || isQcom ? 200 : 80,
+    codSharePct: isZeroCodChannel ? 0 : 45,
+    returnRtoPct: isZeroCodChannel
+      ? isQcom
+        ? 1
+        : 0
+      : isFashion
+        ? INDIA_RTO_BENCHMARKS.codRtoApparelPct
+        : isMarketplace
+          ? INDIA_RTO_BENCHMARKS.marketplaceCodRtoPct
+          : 22,
+    wastagePct: isDigital ? 0 : isKitchen ? 8 : 4,
     founderHoursMonthly: 60,
     founderHourlyRateINR: 150,
     gstRegistered: false,
     startingCapitalINR: fields.startingCapitalINR,
+    customTradeMarginPct: isQcom
+      ? QUICK_COMMERCE_BENCHMARKS.defaultTradeMarginPct
+      : undefined,
   };
 }
 

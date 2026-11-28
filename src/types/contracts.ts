@@ -1,17 +1,31 @@
 export type BusinessModelType =
   | "d2c_apparel"
-  | "cloud_kitchen"
-  | "campus_saas"
-  | "social_thrift"
-  | "custom";
+  | "food_kitchen"
+  | "homemade_artisan"
+  | "thrift_resale"
+  | "micro_saas"
+  | "digital_products"
+  | "freelance_agency"
+  | "campus_service"
+  | "event_merch"
+  | "fmcg_snacks"
+  | "rental_sharing"
+  | "custom_other";
 
 export type SalesChannel =
-  | "direct_upi"
-  | "d2c_website"
   | "amazon_in"
+  | "flipkart"
+  | "meesho"
+  | "ondc"
+  | "quick_commerce"
+  | "d2c_website"
   | "instagram_dm"
+  | "whatsapp_business"
+  | "food_aggregator"
+  | "creator_platform"
+  | "direct_upi"
   | "campus_offline"
-  | "food_aggregator";
+  | "b2b_institutional";
 
 export interface VentureInput {
   name: string;
@@ -30,6 +44,27 @@ export interface VentureInput {
   founderHourlyRateINR: number;
   gstRegistered: boolean;
   startingCapitalINR: number;
+  ideaDescription?: string;
+  customTradeMarginPct?: number;
+  customFirstSteps?: string[];
+}
+
+export interface AnalyzeIdeaResponse {
+  mode: "gemini_live" | "offline_verified";
+  ventureName: string;
+  businessModel: BusinessModelType;
+  salesChannel: SalesChannel;
+  sellingPriceINR: number;
+  rawMaterialCostINR: number;
+  packagingCostINR: number;
+  expectedMonthlyUnits: number;
+  startingCapitalINR: number;
+  codSharePct: number;
+  marketingSpendMonthlyINR: number;
+  founderHoursMonthly: number;
+  tailoredRisks: [string, string, string];
+  customFirstSteps: [string, string, string, string];
+  reasoning: string;
 }
 
 export interface CostBreakdownItem {
@@ -219,3 +254,36 @@ export interface NegotiationScorecard {
   topObjection: string;
   coachingTip: string;
 }
+
+export interface MentorHistoryTurn {
+  role: "user" | "assistant";
+  text: string;
+}
+
+export interface MentorWorkspaceContext {
+  completedMilestones: number;
+  totalMilestones: number;
+  spentINR: number;
+  earnedINR: number;
+  spendDriftPct: number;
+  ruinProbPct?: number;
+  minViablePriceINR?: number;
+  savedVentureNames?: string[];
+}
+
+export interface MentorVerifiedProfile {
+  fullName: string | null;
+  role: "student" | "organizer" | null;
+  founderStage: "have_startup" | "building_idea" | "exploring" | null;
+  orgName: string | null;
+}
+
+export type MentorTabTarget = "simulator" | "risk" | "buyer" | "route" | "cohort";
+
+export interface MentorProposedAction {
+  label: string;
+  type: "update_inputs" | "switch_tab" | "apply_preorder";
+  patch?: Partial<VentureInput>;
+  targetTab?: MentorTabTarget;
+}
+
