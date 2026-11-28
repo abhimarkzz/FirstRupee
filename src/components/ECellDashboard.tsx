@@ -1,0 +1,185 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { X, BookOpenText } from "lucide-react";
+import type { ECellCohortRow, ReadinessBreakdown } from "@/types/contracts";
+import { GUESSS_INDIA_2025_STATS, SYNTHETIC_COHORT_DISCLAIMER, SYNTHETIC_ECELL_COHORT as COHORT } from "@/data/benchmarks-2026";
+import { pct } from "./format";
+
+const STAGES: { id: ECellCohortRow["stage"]; label: string }[] = [
+  { id: "idea", label: "Idea" },
+  { id: "simulated", label: "Simulated" },
+  { id: "margin_positive", label: "Margin positive" },
+  { id: "first_sale", label: "First sale" },
+];
+const ORDER = STAGES.map((s) => s.id);
+const stageLabel = (s: ECellCohortRow["stage"]) => STAGES.find((x) => x.id === s)?.label ?? s;
+
+export function ECellDashboard({ readiness }: { readiness: ReadinessBreakdown }) {
+  const [stage, setStage] = useState("all");
+  const [domain, setDomain] = useState("all");
+  const [drawer, setDrawer] = useState(false);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const openRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!drawer) return;
+    closeRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setDrawer(false);
+        openRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawer]);
+
+  const total = COHORT.length;
+  const funnel = STAGES.map((s) => ({ ...s, n: COHORT.filter((c) => ORDER.indexOf(c.stage) >= ORDER.indexOf(s.id)).length }));
+  const cohortConv = Math.round((funnel[3].n / total) * 100);
+  const domains = Array.from(new Set(COHORT.map((c) => c.domain))).sort();
+  const rows = COHORT.filter((c) => (stage === "all" || c.stage === stage) && (domain === "all" || c.domain === domain));
+
+  const parts: [string, number, number][] = [
+    ["Margin", readiness.marginScore, 30],
+    ["Resilience", readiness.resilienceScore, 25],
+    ["Runway", readiness.runwayScore, 20],
+    ["Validation", readiness.validationScore, 25],
+  ];
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold sm:text-3xl">E-Cell Cohort</h1>
+        <button ref={openRef} type="button" className="btn btn-quiet" aria-haspopup="dialog" onClick={() => setDrawer(true)}>
+          <BookOpenText size={18} aria-hidden="true" /> How readiness is scored
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <section className="sheet min-w-0" aria-labelledby="bm-h">
+          <div className="sheet-head">
+            <h2 id="bm-h">First-sale conversion benchmark</h2>
+            <span className="sheet-note">GUESSS India 2025, n=<span className="num">{GUESSS_INDIA_2025_STATS.sampleSize.toLocaleString("en-IN")}</span></span>
+          </div>
+          <div className="space-y-4 p-4">
+            {[
+              ["India", GUESSS_INDIA_2025_STATS.firstSaleIndiaPct, "#B45309"],
+              ["Global", GUESSS_INDIA_2025_STATS.firstSaleGlobalPct, "#1D4ED8"],
+              ["Synthetic sample cohort", cohortConv, "#047857"],
+            ].map(([label, v, c]) => (
+              <div key={label as string}>
+                <div className="mb-1 flex justify-between text-sm">
+                  <span className="font-medium">{label}</span>
+                  <span className="num font-semibold">{pct(v as number)}</span>
+                </div>
+                <div className="bar-track" role="img" aria-label={`${label}: ${v}% first-sale conversion`}>
+                  <div className="bar-fill" style={{ width: `${Math.min(100, (v as number) * (100 / 30))}%`, background: c as string }} />
+                </div>
+              </div>
+            ))}
+            <p className="text-[0.8125rem] text-muted">Source: {GUESSS_INDIA_2025_STATS.source}. Use Verify Sources in the mentor panel to open the publisher link.</p>
+          </div>
+        </section>
+
+        <section className="sheet min-w-0" aria-labelledby="fn-h">
+          <div className="sheet-head">
+            <h2 id="fn-h">Sample cohort funnel</h2>
+            <span className="sheet-note"><span className="num">{total}</span> ventures</span>
+          </div>
+          <ol className="m-0 list-none space-y-3 p-4">
+            {funnel.map((f, k) => (
+              <li key={f.id}>
+                <div className="mb-1 flex justify-between text-sm">
+                  <span className="font-medium">{f.label}</span>
+                  <span className="num font-semibold">
+                    {f.n}
+                    {k > 0 && <span className="font-normal text-muted"> ({pct((f.n / funnel[k - 1].n) * 100)} of previous)</span>}
+                  </span>
+                </div>
+                <div className="bar-track"><div className="bar-fill" style={{ width: `${(f.n / total) * 100}%`, background: "#1D4ED8" }} /></div>
+              </li>
+            ))}
+          </ol>
+        </section>
+      </div>
+
+      <section className="sheet min-w-0" aria-labelledby="tb-h">
+        <div className="sheet-head">
+          <h2 id="tb-h">Simulation cohorts</h2>
+          <span className="sheet-note">Synthetic sample, <span className="num">{rows.length}</span> of <span className="num">{total}</span> shown</span>
+        </div>
+        <p className="m-0 px-4 pt-3 text-sm text-muted">{SYNTHETIC_COHORT_DISCLAIMER}</p>
+        <div className="grid grid-cols-2 gap-3 p-4 sm:max-w-md">
+          <div>
+            <label htmlFor="f-stage" className="mb-1 block text-sm font-medium">Stage</label>
+            <select id="f-stage" className="select" value={stage} onChange={(e) => setStage(e.target.value)}>
+              <option value="all">All stages</option>
+              {STAGES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="f-dom" className="mb-1 block text-sm font-medium">Domain</label>
+            <select id="f-dom" className="select" value={domain} onChange={(e) => setDomain(e.target.value)}>
+              <option value="all">All domains</option>
+              {domains.map((d) => <option key={d}>{d}</option>)}
+            </select>
+          </div>
+        </div>
+        <div className="table-wrap">
+          <table className="ledger">
+            <caption className="sr-only">Cohort ventures with stage, readiness, true margin and first sale</caption>
+            <thead>
+              <tr>
+                <th scope="col">Venture</th><th scope="col">Domain</th><th scope="col">Stage</th>
+                <th scope="col" className="text-right">Readiness</th><th scope="col" className="text-right">True margin</th><th scope="col" className="text-right">First sale</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.length === 0 && <tr><td colSpan={6} className="text-muted">No ventures match these filters.</td></tr>}
+              {rows.map((c) => (
+                <tr key={c.id}>
+                  <th scope="row" className="font-medium">{c.ventureName}</th>
+                  <td>{c.domain}</td>
+                  <td>{stageLabel(c.stage)}</td>
+                  <td className="num text-right">{c.readinessScore}</td>
+                  <td className={`num text-right ${c.trueMarginPct < 0 ? "text-red" : ""}`}>{pct(c.trueMarginPct, 1)}</td>
+                  <td className="num text-right">{c.firstSaleINR ? `₹${c.firstSaleINR.toLocaleString("en-IN")}` : "None yet"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <div className={`drawer-scrim ${drawer ? "is-open" : ""}`} onClick={() => setDrawer(false)} aria-hidden="true" />
+      <aside className={`drawer ${drawer ? "is-open" : ""}`} role="dialog" aria-modal="true" aria-labelledby="dr-h" aria-hidden={!drawer} inert={!drawer}>
+        <div className="sheet-head">
+          <h2 id="dr-h">How readiness is scored</h2>
+          <button ref={closeRef} type="button" className="icon-btn" aria-label="Close explainer" onClick={() => { setDrawer(false); openRef.current?.focus(); }}>
+            <X size={20} aria-hidden="true" />
+          </button>
+        </div>
+        <div className="space-y-4 overflow-y-auto p-4 text-[0.9375rem]">
+          <p className="m-0">Readiness is a sum of four parts out of 100 (30, 25, 20, 25). The score comes from the simulation engine, not an AI model.</p>
+          <ul className="m-0 list-none space-y-3 p-0">
+            <li><strong>Margin, up to 30.</strong> True margin as a share of price, full marks at 25% or more.</li>
+            <li><strong>Resilience, up to 25.</strong> Share of 2,000 simulated months that end in profit, scaled to 25.</li>
+            <li><strong>Runway, up to 20.</strong> Up to 10 for capital covering 3 months of outflow, up to 10 for how quickly break-even volume is reached.</li>
+            <li><strong>Validation, up to 25.</strong> Proven milestones on the First-Sale Route out of 8, scaled to 25.</li>
+          </ul>
+          <table className="ledger">
+            <caption className="sr-only">Your current score by part</caption>
+            <thead><tr><th scope="col">Part</th><th scope="col" className="text-right">Score</th></tr></thead>
+            <tbody>
+              {parts.map(([l, v, m]) => <tr key={l}><th scope="row" className="font-medium">{l}</th><td className="num text-right">{v} / {m}</td></tr>)}
+              <tr><th scope="row">Total</th><td className="num text-right font-bold">{readiness.totalScore} / 100</td></tr>
+            </tbody>
+          </table>
+          <p className="m-0 text-muted">Grades: 70 or more is Ready to Spend, 45 to 69 is Fix Fragilities, below 45 is Do Not Spend Yet.</p>
+        </div>
+      </aside>
+    </div>
+  );
+}

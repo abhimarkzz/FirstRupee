@@ -1,0 +1,197 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { CircleCheck, OctagonAlert, TriangleAlert, Flame, RotateCcw } from "lucide-react";
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import type { MilestoneItem, SpendLogEntry, VentureInput } from "@/types/contracts";
+import { computeDrift } from "@/engine/drift";
+import { PLAN_DAYS, REVENUE_CATEGORIES, SPEND_CATEGORIES, currentDay, plannedByDay, plannedMonthlySpend } from "./route-helpers";
+import { count, inr, pct } from "./format";
+
+interface Props {
+  input: VentureInput;
+  milestones: MilestoneItem[];
+  onToggle: (id: string) => void;
+  log: SpendLogEntry[];
+  onAdd: (e: Omit<SpendLogEntry, "id">) => void;
+  onSimulateOverspend: () => void;
+  onResetLog: () => void;
+  readinessScore: number;
+}
+
+const TONE = {
+  safe: { cls: "alert-safe", Icon: CircleCheck, label: "On plan", color: "#047857" },
+  watch: { cls: "alert-watch", Icon: TriangleAlert, label: "Watch", color: "#B45309" },
+  redline: { cls: "alert-redline", Icon: OctagonAlert, label: "Redline", color: "#BE123C" },
+} as const;
+
+export function FirstSaleRoute({ input, milestones, onToggle, log, onAdd, onSimulateOverspend, onResetLog, readinessScore }: Props) {
+  const lastDay = currentDay(log);
+  const drift = computeDrift(log, plannedMonthlySpend(input), lastDay);
+  const tone = TONE[drift.status];
+  const done = milestones.filter((m) => m.completed).length;
+
+  const [day, setDay] = useState(1);
+  const [type, setType] = useState<"spend" | "revenue">("spend");
+  const [category, setCategory] = useState<string>(SPEND_CATEGORIES[0]);
+  const [amount, setAmount] = useState("");
+  const cats: readonly string[] = type === "spend" ? SPEND_CATEGORIES : REVENUE_CATEGORIES;
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const n = Math.round(Number(amount));
+    if (!n || n <= 0) return;
+    onAdd({ day: Math.min(PLAN_DAYS, Math.max(1, Math.round(day))), category, amountINR: n, type, note: "" });
+    setAmount("");
+  }
+
+  const series = Array.from({ length: PLAN_DAYS }, (_, k) => {
+    const d = k + 1;
+    const actual = log.filter((l) => l.type === "spend" && l.day <= d).reduce((s, l) => s + l.amountINR, 0);
+    return { day: d, planned: Math.round(plannedByDay(input, d)), actual: d <= lastDay ? actual : null };
+  });
+  const sorted = [...log].sort((a, b) => b.day - a.day);
+
+  return (
+    <div className="flex flex-col gap-5">
+      <h1 className="text-2xl font-bold sm:text-3xl">First-Sale Route</h1>
+
+      <section className={`alert ${tone.cls}`} role="status" aria-live="polite" aria-label="Spend drift status">
+        <tone.Icon size={22} className="shrink-0" aria-hidden="true" />
+        <div className="min-w-0 flex-1 basis-64">
+          <p className="font-semibold">
+            Spend drift: {tone.label}, <span className="num">{drift.driftPct > 0 ? "+" : drift.driftPct < 0 ? "−" : ""}{pct(Math.abs(drift.driftPct))}</span> vs plan
+          </p>
+          <p className="text-sm">{drift.alertMessage.replace(/^(REDLINE|WATCH): /, "")}</p>
+          <p className="mt-1 text-sm font-medium">Next: {drift.nextAction}</p>
+        </div>
+      </section>
+
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <section className="sheet min-w-0" aria-labelledby="ms-h">
+          <div className="sheet-head">
+            <h2 id="ms-h">Four-week proof timeline</h2>
+            <span className="sheet-note">
+              <span className="num">{done}</span> of {milestones.length} proven, readiness <span className="num">{readinessScore}</span>
+            </span>
+          </div>
+          <ol className="m-0 list-none p-0">
+            {milestones.map((m) => (
+              <li key={m.id} className="timeline-row">
+                <input id={`ms-${m.id}`} type="checkbox" className="check" checked={m.completed} onChange={() => onToggle(m.id)} aria-describedby={`ms-p-${m.id}`} />
+                <label htmlFor={`ms-${m.id}`} className="min-w-0 cursor-pointer">
+                  <span className="num text-sm text-muted">Week {m.week}</span>
+                  <span className={`block font-semibold ${m.completed ? "text-safe" : ""}`}>{m.title}</span>
+                </label>
+                <p id={`ms-p-${m.id}`} className="col-start-2 m-0 text-sm text-muted">
+                  Proof: {m.proofRequired}
+                  {m.targetCostINR > 0 && <> Budget <span className="num">{inr(m.targetCostINR)}</span>.</>}
+                </p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <section className="sheet min-w-0" aria-labelledby="lg-h">
+          <div className="sheet-head">
+            <h2 id="lg-h">Spend and revenue log</h2>
+            <span className="sheet-note">
+              Spent <span className="num">{inr(drift.totalSpentINR)}</span> · Earned <span className="num">{inr(drift.totalEarnedINR)}</span>
+            </span>
+          </div>
+          <form onSubmit={submit} className="grid grid-cols-2 gap-3 p-4">
+            <fieldset className="col-span-2 m-0 flex gap-2 border-0 p-0" aria-label="Entry type">
+              {(["spend", "revenue"] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  role="radio"
+                  aria-checked={type === t}
+                  className="preset-btn flex-1 text-center"
+                  onClick={() => {
+                    setType(t);
+                    setCategory(t === "spend" ? SPEND_CATEGORIES[0] : REVENUE_CATEGORIES[0]);
+                  }}
+                >
+                  {t === "spend" ? "Spend" : "Revenue"}
+                </button>
+              ))}
+            </fieldset>
+            <div>
+              <label htmlFor="lg-day" className="mb-1 block text-sm font-medium">Day (1 to {PLAN_DAYS})</label>
+              <input id="lg-day" type="number" inputMode="numeric" min={1} max={PLAN_DAYS} className="field num" value={day} onChange={(e) => setDay(Number(e.target.value))} />
+            </div>
+            <div>
+              <label htmlFor="lg-cat" className="mb-1 block text-sm font-medium">Category</label>
+              <select id="lg-cat" className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
+                {cats.map((c) => <option key={c}>{c}</option>)}
+              </select>
+            </div>
+            <div className="col-span-2">
+              <label htmlFor="lg-amt" className="mb-1 block text-sm font-medium">Amount in rupees</label>
+              <input id="lg-amt" type="number" inputMode="numeric" min={1} className="field num" value={amount} placeholder="1500" onChange={(e) => setAmount(e.target.value)} />
+            </div>
+            <button type="submit" className="btn col-span-2 sm:col-span-1">Add entry</button>
+            <button type="button" className="btn btn-quiet col-span-2 sm:col-span-1" onClick={onSimulateOverspend}>
+              <Flame size={18} aria-hidden="true" /> Simulate Ad Overspend
+            </button>
+          </form>
+        </section>
+      </div>
+
+      <section className="sheet min-w-0" aria-labelledby="burn-h">
+        <div className="sheet-head">
+          <h2 id="burn-h">Planned vs actual burn</h2>
+          <span className="sheet-note">Cumulative spend over <span className="num">{PLAN_DAYS}</span> days, plan <span className="num">{inr(plannedMonthlySpend(input))}</span></span>
+        </div>
+        <figure className="m-0 px-2 pt-3 pb-3">
+          <figcaption className="sr-only">
+            Line chart of cumulative spend. Planned reaches {inr(plannedMonthlySpend(input))} by day {PLAN_DAYS}; actual is {inr(drift.totalSpentINR)} by day {lastDay}.
+          </figcaption>
+          <div style={{ height: 260 }}>
+            <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 640, height: 260 }}>
+              <LineChart data={series} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+                <CartesianGrid stroke="#E2E6EE" vertical={false} />
+                <XAxis dataKey="day" type="number" domain={[1, PLAN_DAYS]} ticks={[1, 5, 10, 15, 20, 25, 30]} tick={{ fontSize: 12, fill: "#475569", fontFamily: "var(--font-num)" }} tickLine={false} axisLine={{ stroke: "#E2E6EE" }} />
+                <YAxis width={52} tickFormatter={(v: number) => (v >= 1000 ? `${inr(v / 1000)}k` : inr(v))} tick={{ fontSize: 12, fill: "#475569", fontFamily: "var(--font-num)" }} tickLine={false} axisLine={false} />
+                <Tooltip labelFormatter={(d) => `Day ${d}`} formatter={(v, n) => [inr(Number(v)), n === "planned" ? "Planned" : "Actual"]} contentStyle={{ border: "1px solid #E2E6EE", borderRadius: 6, boxShadow: "none", fontSize: 13 }} />
+                <Line type="linear" dataKey="planned" stroke="#475569" strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
+                <Line type="stepAfter" dataKey="actual" stroke={tone.color} strokeWidth={2.5} dot={false} connectNulls={false} isAnimationActive={false} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+          <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 px-3 pt-1 text-[0.8125rem] text-muted">
+            <li><span className="legend-dot" style={{ background: "#475569" }} />Planned</li>
+            <li><span className="legend-dot" style={{ background: tone.color }} />Actual ({tone.label})</li>
+          </ul>
+        </figure>
+      </section>
+
+      <section className="sheet min-w-0" aria-labelledby="ent-h">
+        <div className="sheet-head">
+          <h2 id="ent-h">Entries</h2>
+          <button type="button" className="btn btn-quiet" onClick={onResetLog}>
+            <RotateCcw size={16} aria-hidden="true" /> Reset log
+          </button>
+        </div>
+        <div className="table-wrap">
+          <table className="ledger">
+            <thead>
+              <tr><th scope="col">Day</th><th scope="col">Category</th><th scope="col">Type</th><th scope="col" className="text-right">Amount</th></tr>
+            </thead>
+            <tbody>
+              {sorted.map((l) => (
+                <tr key={l.id}>
+                  <td className="num">{count(l.day)}</td>
+                  <td>{l.category}</td>
+                  <td>{l.type === "spend" ? "Spend" : "Revenue"}</td>
+                  <td className={`num text-right ${l.type === "spend" ? "" : "text-safe"}`}>{l.type === "spend" ? inr(-l.amountINR) : `+${inr(l.amountINR)}`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}
