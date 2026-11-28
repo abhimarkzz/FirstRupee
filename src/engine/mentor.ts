@@ -13,7 +13,24 @@ export interface MentorResponsePayload {
 
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 20;
-const GEMINI_TIMEOUT_MS = 3_500;
+const GEMINI_TIMEOUT_MS = 6_500;
+const DEFAULT_MENTOR_MODEL = "gemini-3.5-flash-lite";
+
+function extractSafeErrorCode(err: unknown): string {
+  if (err && typeof err === "object") {
+    const rec = err as { status?: unknown; code?: unknown; name?: unknown };
+    if (typeof rec.status === "number" || typeof rec.status === "string") {
+      return `status_${String(rec.status).replace(/[^a-zA-Z0-9_-]/g, "")}`;
+    }
+    if (typeof rec.code === "string" || typeof rec.code === "number") {
+      return `code_${String(rec.code).replace(/[^a-zA-Z0-9_-]/g, "")}`;
+    }
+    if (typeof rec.name === "string") {
+      return rec.name.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40) || "error";
+    }
+  }
+  return "unknown";
+}
 
 function formatInr(amount: number, showPlus = false): string {
   const rounded = Math.round(amount);
@@ -106,7 +123,11 @@ const MENTOR_SYSTEM_INSTRUCTION = [
 ].join("\n");
 
 function enforceWordCap(text: string, maxWords = 120): string {
-  const cleaned = text.replace(/[<>]/g, "").replace(/\s+/g, " ").trim();
+  const cleaned = text
+    .replace(/[<>]/g, "")
+    .replace(/-(?=₹)/g, "−")
+    .replace(/\s+/g, " ")
+    .trim();
   const words = cleaned.split(" ");
   if (words.length <= maxWords) return cleaned;
   return words.slice(0, maxWords).join(" ") + "…";
@@ -122,10 +143,12 @@ export async function generateMentorAdvice(
 
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey || apiKey === "your_key_here") {
+    console.warn("[mentor] fallback: missing_key");
     return offlineFallback;
   }
 
   if (!checkMentorRateLimit(clientIp)) {
+    console.warn("[mentor] fallback: rate_limited");
     return offlineFallback;
   }
 
@@ -176,9 +199,12 @@ export async function generateMentorAdvice(
       }, GEMINI_TIMEOUT_MS);
     });
 
+    const model =
+      process.env.GEMINI_MENTOR_MODEL?.trim() || DEFAULT_MENTOR_MODEL;
+
     const interactionPromise = client.interactions.create(
       {
-        model: "gemini-4-hydrogen",
+        model,
         input: promptPayload,
         system_instruction: MENTOR_SYSTEM_INSTRUCTION,
         store: false,
@@ -196,6 +222,7 @@ export async function generateMentorAdvice(
     const interaction = await Promise.race([interactionPromise, timeoutPromise]);
     const text = interaction.output_text?.trim();
     if (!text) {
+      console.warn("[mentor] fallback: api_error empty_output");
       return offlineFallback;
     }
 
@@ -205,7 +232,15 @@ export async function generateMentorAdvice(
       citedFragilityINR: offlineFallback.citedFragilityINR,
       nextStep: offlineFallback.nextStep,
     };
-  } catch {
+  } catch (err) {
+    if (
+      controller.signal.aborted ||
+      (err instanceof Error && err.message === "Mentor timeout")
+    ) {
+      console.warn("[mentor] fallback: timeout");
+    } else {
+      console.warn("[mentor] fallback: api_error", extractSafeErrorCode(err));
+    }
     return offlineFallback;
   } finally {
     if (timerId !== undefined) {
