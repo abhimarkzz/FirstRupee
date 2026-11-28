@@ -8,7 +8,7 @@ import { computeDrift } from "@/engine/drift";
 import { parseSpendLogCsv } from "@/engine/validation";
 import { uploadMilestoneProofFile, type MilestoneProofRecord } from "@/lib/persistence";
 import { PLAN_DAYS, REVENUE_CATEGORIES, SPEND_CATEGORIES, currentDay, plannedByDay, plannedMonthlySpend } from "./route-helpers";
-import { count, inr, pct } from "./format";
+import { CHART_TOOLTIP_STYLE, count, inr, pct } from "./format";
 
 interface Props {
   input: VentureInput;
@@ -353,7 +353,7 @@ export function FirstSaleRoute({
                 <CartesianGrid stroke="#E2E6EE" vertical={false} />
                 <XAxis dataKey="day" type="number" domain={[1, PLAN_DAYS]} ticks={[1, 5, 10, 15, 20, 25, 30]} tick={{ fontSize: 12, fill: "#475569", fontFamily: "var(--font-num)" }} tickLine={false} axisLine={{ stroke: "#E2E6EE" }} />
                 <YAxis width={52} tickFormatter={(v: number) => (v >= 1000 ? `${inr(v / 1000)}k` : inr(v))} tick={{ fontSize: 12, fill: "#475569", fontFamily: "var(--font-num)" }} tickLine={false} axisLine={false} />
-                <Tooltip labelFormatter={(d) => `Day ${d}`} formatter={(v, n) => [inr(Number(v)), n === "planned" ? "Planned" : "Actual"]} contentStyle={{ border: "1px solid #E2E6EE", borderRadius: 6, boxShadow: "none", fontSize: 13 }} />
+                <Tooltip labelFormatter={(d) => `Day ${d}`} formatter={(v, n) => [inr(Number(v)), n === "planned" ? "Planned" : "Actual"]} contentStyle={CHART_TOOLTIP_STYLE} />
                 <Line type="linear" dataKey="planned" stroke="#475569" strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
                 <Line type="stepAfter" dataKey="actual" stroke={tone.color} strokeWidth={2.5} dot={false} connectNulls={false} isAnimationActive={false} />
               </LineChart>

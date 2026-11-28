@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import type { ECellCohortRow, SpendLogEntry, VentureInput } from "@/types/contracts";
 import { VENTURE_PRESETS } from "@/data/benchmarks-2026";
 import { runSimulation } from "@/engine/simulator";
 import { generateFirstSaleRoadmap } from "@/engine/drift";
+import { createClient } from "@/lib/supabase/client";
 import {
   KEY_CUSTOM_VENTURES,
   KEY_MILESTONES,
@@ -15,6 +17,7 @@ import {
   deleteCloudVenture,
   insertCloudSpendLogs,
   loadWorkspace,
+  mergeUserAndProfile,
   resetCloudSpendLogs,
   saveMilestoneProof,
   signOutUser,
@@ -22,10 +25,13 @@ import {
   writeLocalStorage,
   type CohortSummary,
   type MilestoneProofRecord,
+  type ProfileRowSummary,
   type UserProfileSummary,
 } from "@/lib/persistence";
 import { WorkbenchHeader, type TabId } from "./WorkbenchHeader";
 import { SimulatorWorkbench } from "./SimulatorWorkbench";
+import { RiskPricingLab } from "./RiskPricingLab";
+import { BuyerLab } from "./BuyerLab";
 import { FirstSaleRoute } from "./FirstSaleRoute";
 import { ECellDashboard } from "./ECellDashboard";
 import { MentorRail } from "./MentorRail";
@@ -34,7 +40,13 @@ import { currentDay, plannedMonthlySpend, seedLog, type VentureListItem } from "
 const DEMO_PRESET_ID = "campus_apparel_d2c";
 const DEMO = VENTURE_PRESETS.find((p) => p.id === DEMO_PRESET_ID) ?? VENTURE_PRESETS[0];
 
-export function AppShell() {
+interface AppShellProps {
+  initialUser?: UserProfileSummary | null;
+  initialProfile?: ProfileRowSummary | null;
+}
+
+export function AppShell({ initialUser = null, initialProfile = null }: AppShellProps) {
+  const router = useRouter();
   const [presetId, setPresetId] = useState(DEMO.id);
   const [input, setInput] = useState<VentureInput>(DEMO.input);
   const [customVentures, setCustomVentures] = useState<VentureListItem[]>([]);
@@ -43,7 +55,9 @@ export function AppShell() {
   const [log, setLog] = useState<SpendLogEntry[]>(() => seedLog(DEMO.input));
   const [demoMode, setDemoMode] = useState(false);
 
-  const [user, setUser] = useState<UserProfileSummary | null>(null);
+  const [user, setUser] = useState<UserProfileSummary | null>(() =>
+    initialUser ? mergeUserAndProfile(initialUser, initialProfile) : null
+  );
   const [activeVentureId, setActiveVentureId] = useState<string | null>(null);
   const [cohort, setCohort] = useState<CohortSummary | null>(null);
   const [organizerVentures, setOrganizerVentures] = useState<ECellCohortRow[]>([]);
@@ -56,33 +70,52 @@ export function AppShell() {
     const initialResult = runSimulation(DEMO.input, 0);
     const initialLogs = seedLog(DEMO.input);
 
-    void loadWorkspace(DEMO.input, initialResult, initialLogs).then((ws) => {
-      if (!alive) return;
-      setUser(ws.user);
-      setActiveVentureId(ws.activeVentureId);
-      setCohort(ws.cohort);
-      setOrganizerVentures(ws.organizerVentures);
+    const hydrate = () =>
+      loadWorkspace(DEMO.input, initialResult, initialLogs).then((ws) => {
+        if (!alive) return;
+        setUser(ws.user);
+        setActiveVentureId(ws.activeVentureId);
+        setCohort(ws.cohort);
+        setOrganizerVentures(ws.organizerVentures);
 
-      if (ws.customVentures.length > 0) {
-        setCustomVentures(ws.customVentures);
-      }
-      if (ws.mode === "cloud" && ws.activeInput) {
-        setInput(ws.activeInput);
-        if (ws.activeVentureId) {
-          setPresetId(ws.activeVentureId);
+        if (ws.customVentures.length > 0) {
+          setCustomVentures(ws.customVentures);
         }
+        if (ws.mode === "cloud" && ws.activeInput) {
+          setInput(ws.activeInput);
+          if (ws.activeVentureId) {
+            setPresetId(ws.activeVentureId);
+          }
+        }
+        if (Object.keys(ws.proofs).length > 0) {
+          setProofs(ws.proofs);
+        }
+        if (ws.spendLogs && ws.spendLogs.length > 0) {
+          setLog(ws.spendLogs);
+        }
+        loaded.current = true;
+      });
+
+    void hydrate();
+
+    const supabase = createClient();
+    const subscription = supabase?.auth.onAuthStateChange((event) => {
+      if (!alive) return;
+      if (event === "SIGNED_OUT") {
+        setUser(null);
+        setActiveVentureId(null);
+        setCohort(null);
+        setOrganizerVentures([]);
+        return;
       }
-      if (Object.keys(ws.proofs).length > 0) {
-        setProofs(ws.proofs);
+      if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "USER_UPDATED") {
+        void hydrate();
       }
-      if (ws.spendLogs && ws.spendLogs.length > 0) {
-        setLog(ws.spendLogs);
-      }
-      loaded.current = true;
-    });
+    }).data.subscription;
 
     return () => {
       alive = false;
+      subscription?.unsubscribe();
     };
   }, []);
 
@@ -94,7 +127,6 @@ export function AppShell() {
     [proofs]
   );
 
-  // Guest-mode localStorage persistence
   useEffect(() => {
     if (!loaded.current || user) return;
     writeLocalStorage(KEY_MILESTONES, doneIds);
@@ -135,7 +167,6 @@ export function AppShell() {
     [log]
   );
 
-  // Cloud-mode debounced sync for active venture
   useEffect(() => {
     if (!loaded.current || !user || !activeVentureId) return;
     const timer = setTimeout(() => {
@@ -319,6 +350,7 @@ export function AppShell() {
     setActiveVentureId(null);
     setCohort(null);
     setOrganizerVentures([]);
+    router.refresh();
   }
 
   return (
@@ -349,6 +381,21 @@ export function AppShell() {
               onCreateVenture={createCustomVenture}
               onRenameVenture={renameCustomVenture}
               onDeleteVenture={deleteCustomVenture}
+            />
+          )}
+          {tab === "risk" && (
+            <RiskPricingLab
+              input={input}
+              result={result}
+              completedMilestones={completed}
+              onApplyPatch={updateInput}
+            />
+          )}
+          {tab === "buyer" && (
+            <BuyerLab
+              input={input}
+              result={result}
+              onGoToRoute={() => setTab("route")}
             />
           )}
           {tab === "route" && (

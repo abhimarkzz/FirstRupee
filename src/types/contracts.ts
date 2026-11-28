@@ -142,3 +142,78 @@ export interface ECellCohortRow {
   trueMarginPct: number;
   firstSaleINR: number;
 }
+
+export interface CrisisScenarioResult {
+  id: "vacation_shock" | "material_inflation" | "marketing_surge";
+  title: string;
+  shockSummary: string;
+  survivalScore: number;
+  monthlyProfitINR: number;
+  cashRunwayMonths: number | null;
+  warning: string;
+}
+
+export interface First100TrajectoryPoint {
+  order: number;
+  p10INR: number;
+  p50INR: number;
+  p90INR: number;
+}
+
+export interface First100RuinResult {
+  trials: 1000;
+  ruinProbabilityPct: number;
+  survivalThrough100Pct: number;
+  medianLowestCashINR: number;
+  dangerOrderWindow: string;
+  trajectory: First100TrajectoryPoint[];
+}
+
+export interface ReversePriceResult {
+  targetMarginPct: number;
+  minViablePriceINR: number | null;
+  achievable: boolean;
+  deadZoneNote: string | null;
+  resultingMarginPct: number;
+  breakEvenUnits: number | null;
+}
+
+export interface LaunchModelComparison {
+  bulkUnits: number;
+  preOrderUnits: number;
+  bulkCashAtRiskINR: number;
+  preOrderCashAtRiskINR: number;
+  bulkMaxLossINR: number;
+  preOrderMaxLossINR: number;
+  cashSavedINR: number;
+  bulkReadiness: number;
+  preOrderReadiness: number;
+  readinessGain: number;
+}
+
+export type BuyerPersonaId =
+  | "hostel_peer"
+  | "working_parent"
+  | "instagram_bargainer";
+
+export interface NegotiationOffer {
+  offeredPriceINR: number;
+  freeShipping: boolean;
+  allowCod: boolean;
+}
+
+export interface NegotiationTurn {
+  role: "buyer" | "founder";
+  text: string;
+  offerSnapshot?: NegotiationOffer;
+  marginAfterOfferINR?: number;
+}
+
+export interface NegotiationScorecard {
+  completed: boolean;
+  priceHeldScore: number;
+  marginProtected: boolean;
+  finalTrueMarginINR: number;
+  topObjection: string;
+  coachingTip: string;
+}

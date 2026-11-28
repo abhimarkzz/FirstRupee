@@ -2,7 +2,7 @@
 
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { SimulationResult } from "@/types/contracts";
-import { inr } from "./format";
+import { CHART_TOOLTIP_STYLE, inr } from "./format";
 
 type Kind = "price" | "obvious" | "quiet" | "naive" | "true";
 interface Row {
@@ -107,7 +107,7 @@ export function QuietCostWaterfall({ result, price }: { result: SimulationResult
                 cursor={false}
                 formatter={(_v, _n, p) => [inr((p.payload as Row).amount), (p.payload as Row).label]}
                 separator=": "
-                contentStyle={{ border: "1px solid #E2E6EE", borderRadius: 6, boxShadow: "none", fontSize: 13 }}
+                contentStyle={CHART_TOOLTIP_STYLE}
               />
               <Bar dataKey="range" isAnimationActive={false} radius={2}>
                 {rows.map((row) => (

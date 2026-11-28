@@ -90,7 +90,7 @@ export default function OnboardingPage() {
       <div className="w-full max-w-lg space-y-5">
         <div className="flex items-baseline justify-between">
           <Link href="/" className="font-[family-name:var(--font-display)] text-xl font-bold text-ink no-underline">
-            PehlaRupee
+            FirstRupee
           </Link>
           <span className="num text-sm text-muted">Step {step} of 2</span>
         </div>
@@ -99,7 +99,7 @@ export default function OnboardingPage() {
           <div className="sheet-head">
             <h1 id="ob-h" className="text-lg font-bold">
               {step === 1
-                ? "How will you use PehlaRupee?"
+                ? "How will you use FirstRupee?"
                 : role === "student"
                   ? "Where are you right now?"
                   : "Set up your E-Cell cohort"}
@@ -235,7 +235,7 @@ export default function OnboardingPage() {
                   </button>
                 </div>
                 <Link href="/" className="btn w-full no-underline">
-                  Open PehlaRupee Workbench <ArrowRight size={16} aria-hidden="true" />
+                  Open FirstRupee Workbench <ArrowRight size={16} aria-hidden="true" />
                 </Link>
               </div>
             )}

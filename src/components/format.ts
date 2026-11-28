@@ -1,4 +1,16 @@
+import type { CSSProperties } from "react";
+
 const nf = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
+
+export const CHART_TOOLTIP_STYLE: CSSProperties = {
+  backgroundColor: "#FFFFFF",
+  border: "1px solid var(--rule-line)",
+  borderRadius: 6,
+  boxShadow: "none",
+  fontSize: 13,
+  fontFamily: "var(--font-num), ui-monospace, monospace",
+  color: "var(--ink-primary)",
+};
 
 export function inr(n: number): string {
   const r = Math.round(n);

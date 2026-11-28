@@ -805,6 +805,30 @@ function generateMentorFixes(
   });
 }
 
+export function evaluateQuickEconomics(input: VentureInput): {
+  naiveMarginPerUnitINR: number;
+  trueMarginPerUnitINR: number;
+  trueMarginPct: number;
+  breakEvenUnits: number | null;
+  monthsToBreakEven: number;
+  totalHiddenCostPerUnitINR: number;
+  monthlyNetProfitINR: number;
+  effectiveRtoRate: number;
+} {
+  const clean = sanitizeInput(input);
+  const econ = computeUnitEconomics(clean);
+  return {
+    naiveMarginPerUnitINR: econ.naiveMarginPerUnitINR,
+    trueMarginPerUnitINR: econ.trueMarginPerUnitINR,
+    trueMarginPct: econ.trueMarginPct,
+    breakEvenUnits: econ.breakEvenUnits,
+    monthsToBreakEven: econ.monthsToBreakEven,
+    totalHiddenCostPerUnitINR: econ.totalHiddenCostPerUnitINR,
+    monthlyNetProfitINR: econ.monthlyNetProfitINR,
+    effectiveRtoRate: econ.effectiveRtoRate,
+  };
+}
+
 export function runSimulation(
   input: VentureInput,
   completedMilestones = 0

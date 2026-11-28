@@ -1,5 +1,6 @@
-import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { createServerClient, type CookieOptions } from "@supabase/ssr";
+import { NextResponse, type NextRequest } from "next/server";
+import { getSupabaseConfig } from "@/lib/supabase/config";
 
 function safeRedirectPath(rawNext: string | null): string {
   if (!rawNext) return "/";
@@ -10,23 +11,59 @@ function safeRedirectPath(rawNext: string | null): string {
   return trimmed;
 }
 
-export async function GET(request: Request): Promise<NextResponse> {
+export async function GET(request: NextRequest): Promise<NextResponse> {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
   const nextPath = safeRedirectPath(searchParams.get("next"));
 
-  const supabase = await createClient();
-  if (!supabase) {
-    return NextResponse.redirect(`${origin}/`);
+  const forwardedHost = request.headers.get("x-forwarded-host");
+  const isLocalEnv = process.env.NODE_ENV === "development";
+  const baseUrl = !isLocalEnv && forwardedHost ? `https://${forwardedHost}` : origin;
+
+  const cfg = getSupabaseConfig();
+  if (!cfg) {
+    return NextResponse.redirect(`${baseUrl}/`);
   }
 
   if (!code) {
-    return NextResponse.redirect(`${origin}/login?error=missing_code`);
+    return NextResponse.redirect(`${baseUrl}/login?error=missing_code`);
   }
+
+  const pendingCookies: Array<{
+    name: string;
+    value: string;
+    options: CookieOptions;
+  }> = [];
+
+  const supabase = createServerClient(cfg.url, cfg.publishableKey, {
+    cookies: {
+      getAll() {
+        return request.cookies.getAll();
+      },
+      setAll(cookiesToSet) {
+        cookiesToSet.forEach(({ name, value, options }) => {
+          pendingCookies.push({ name, value, options });
+          try {
+            request.cookies.set(name, value);
+          } catch {
+            /* ignore read-only request cookie mutation errors */
+          }
+        });
+      },
+    },
+  });
+
+  const redirectWithCookies = (url: string): NextResponse => {
+    const response = NextResponse.redirect(url);
+    for (const { name, value, options } of pendingCookies) {
+      response.cookies.set(name, value, options);
+    }
+    return response;
+  };
 
   const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
   if (exchangeError) {
-    return NextResponse.redirect(`${origin}/login?error=auth_callback_failed`);
+    return NextResponse.redirect(`${baseUrl}/login?error=auth_callback_failed`);
   }
 
   const {
@@ -34,7 +71,7 @@ export async function GET(request: Request): Promise<NextResponse> {
   } = await supabase.auth.getUser();
 
   if (!user) {
-    return NextResponse.redirect(`${origin}/login?error=session_unavailable`);
+    return NextResponse.redirect(`${baseUrl}/login?error=session_unavailable`);
   }
 
   const { data: profile } = await supabase
@@ -44,8 +81,8 @@ export async function GET(request: Request): Promise<NextResponse> {
     .maybeSingle();
 
   if (!profile || !profile.onboarding_completed) {
-    return NextResponse.redirect(`${origin}/onboarding`);
+    return redirectWithCookies(`${baseUrl}/onboarding`);
   }
 
-  return NextResponse.redirect(`${origin}${nextPath}`);
+  return redirectWithCookies(`${baseUrl}${nextPath}`);
 }

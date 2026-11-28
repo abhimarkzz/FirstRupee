@@ -7,10 +7,12 @@ import type { ReadinessBreakdown } from "@/types/contracts";
 import type { UserProfileSummary } from "@/lib/persistence";
 import type { VentureListItem } from "./route-helpers";
 
-export type TabId = "simulator" | "route" | "cohort";
+export type TabId = "simulator" | "risk" | "buyer" | "route" | "cohort";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "simulator", label: "Simulator" },
+  { id: "risk", label: "Risk & Pricing" },
+  { id: "buyer", label: "Buyer Lab" },
   { id: "route", label: "First-Sale Route" },
   { id: "cohort", label: "E-Cell Cohort" },
 ];
@@ -59,24 +61,27 @@ export function WorkbenchHeader({
   const Icon = g === "Ready to Spend" ? ShieldCheck : g === "Fix Fragilities" ? ShieldAlert : ShieldX;
 
   const displayName = user?.fullName || user?.email || "Founder";
-  const initials = displayName
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() ?? "")
-    .join("") || "F";
+  const initials =
+    displayName
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase() ?? "")
+      .join("") || "F";
   const roleLabel =
     user?.role === "organizer"
       ? "Organizer"
       : user?.role === "student"
         ? "Student"
-        : "Account";
+        : "Member";
 
   return (
     <header className="app-header">
-      <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-x-4 gap-y-3 px-4 pt-3 sm:px-6">
-        <p className="font-[family-name:var(--font-display)] text-xl font-bold">PehlaRupee</p>
+      <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-x-3 gap-y-2.5 px-4 pt-3 pb-2 sm:px-6">
+        <p className="shrink-0 font-[family-name:var(--font-display)] text-xl font-bold">
+          FirstRupee
+        </p>
 
-        <div className="order-3 w-full min-w-0 sm:order-none sm:w-auto sm:flex-1 sm:max-w-xs">
+        <div className="order-3 w-full min-w-0 sm:order-none sm:w-52 lg:w-64">
           <label htmlFor="hdr-preset" className="sr-only">
             Venture preset
           </label>
@@ -89,25 +94,30 @@ export function WorkbenchHeader({
           </select>
         </div>
 
-        <div className="order-4 flex w-full flex-wrap items-center gap-2 sm:order-none sm:ml-auto sm:w-auto">
-          <button type="button" className={`btn flex-1 sm:flex-none ${demoMode ? "" : "btn-quiet"}`} aria-pressed={demoMode} onClick={onToggleDemo}>
-            <Presentation size={18} aria-hidden="true" /> Judge Demo Mode
+        <div className="order-4 flex w-full flex-wrap items-center gap-2 sm:order-none sm:w-auto lg:ml-auto">
+          <button
+            type="button"
+            className={`btn flex-1 sm:flex-none ${demoMode ? "" : "btn-quiet"}`}
+            aria-pressed={demoMode}
+            onClick={onToggleDemo}
+          >
+            <Presentation size={18} aria-hidden="true" /> Judge Demo
           </button>
           <button type="button" className="btn btn-quiet flex-1 sm:flex-none" onClick={onReset}>
             <RotateCcw size={18} aria-hidden="true" /> Reset
           </button>
         </div>
 
-        <div className={`pill ${tone}`} role="status" aria-label={`Readiness score ${readiness.totalScore} of 100, ${g}`}>
-          <Icon size={18} aria-hidden="true" />
-          <span>
-            Readiness <span className="num">{readiness.totalScore}</span>
-            <span className="hidden sm:inline"> · {g}</span>
-          </span>
-        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-2 sm:ml-0">
+          <div className={`pill ${tone}`} role="status" aria-label={`Readiness score ${readiness.totalScore} of 100, ${g}`}>
+            <Icon size={18} aria-hidden="true" />
+            <span>
+              Readiness <span className="num">{readiness.totalScore}</span>
+              <span className="hidden md:inline"> · {g}</span>
+            </span>
+          </div>
 
-        {user ? (
-          <div className="order-5 flex w-full flex-wrap items-center justify-between gap-2 border-t border-rule pt-2 sm:order-none sm:w-auto sm:border-t-0 sm:pt-0">
+          {user ? (
             <div className="flex min-w-0 items-center gap-2">
               {user.avatarUrl ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
@@ -117,7 +127,7 @@ export function WorkbenchHeader({
                   width={32}
                   height={32}
                   referrerPolicy="no-referrer"
-                  className="h-8 w-8 rounded-full border border-rule object-cover"
+                  className="h-8 w-8 shrink-0 rounded-full border border-rule object-cover"
                 />
               ) : (
                 <span
@@ -127,20 +137,21 @@ export function WorkbenchHeader({
                   {initials}
                 </span>
               )}
-              <span className="max-w-[120px] truncate text-sm font-medium">{displayName}</span>
+              <span className="hidden max-w-[110px] truncate text-sm font-medium xl:inline">
+                {displayName}
+              </span>
               <span className="badge text-xs">{roleLabel}</span>
+              <button type="button" className="btn btn-quiet px-3 text-sm" onClick={onSignOut}>
+                <LogOut size={16} aria-hidden="true" />
+                <span className="hidden sm:inline">Sign out</span>
+              </button>
             </div>
-            <button type="button" className="btn btn-quiet px-3 text-sm" onClick={onSignOut}>
-              <LogOut size={16} aria-hidden="true" /> Sign out
-            </button>
-          </div>
-        ) : (
-          <div className="order-5 flex items-center gap-2 sm:order-none">
+          ) : (
             <Link href="/login" className="btn btn-quiet px-3 text-sm no-underline">
               <LogIn size={16} aria-hidden="true" /> Sign in
             </Link>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-6">

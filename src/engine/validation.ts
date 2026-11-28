@@ -1,6 +1,9 @@
 import { z } from "zod";
 import type {
+  BuyerPersonaId,
   MentorFix,
+  NegotiationOffer,
+  NegotiationTurn,
   SimulationResult,
   SpendLogEntry,
   VentureInput,
@@ -360,3 +363,36 @@ export function validateProofFileMeta(file: {
   }
   return { ok: true };
 }
+
+export const buyerPersonaSchema: z.ZodType<BuyerPersonaId> = z.enum([
+  "hostel_peer",
+  "working_parent",
+  "instagram_bargainer",
+]);
+
+export const negotiationOfferSchema: z.ZodType<NegotiationOffer> = z.object({
+  offeredPriceINR: finiteNumber(1, 1_000_000),
+  freeShipping: z.boolean(),
+  allowCod: z.boolean(),
+});
+
+export const negotiationTurnSchema: z.ZodType<NegotiationTurn> = z.object({
+  role: z.enum(["buyer", "founder"]),
+  text: z.string().trim().min(1).max(300),
+  offerSnapshot: negotiationOfferSchema.optional(),
+  marginAfterOfferINR: finiteNumber(-1_000_000, 1_000_000).optional(),
+});
+
+export const negotiatePayloadSchema = z.object({
+  input: ventureInputSchema,
+  personaId: buyerPersonaSchema,
+  offer: negotiationOfferSchema,
+  message: z
+    .string()
+    .trim()
+    .min(1, "Enter a pitch reply.")
+    .max(300, "Message must be 300 characters or fewer."),
+  history: z.array(negotiationTurnSchema).max(6),
+});
+
+export type NegotiatePayload = z.infer<typeof negotiatePayloadSchema>;

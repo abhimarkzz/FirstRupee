@@ -15,7 +15,7 @@ export function buildSimulationReportCsv(input: VentureInput, result: Simulation
     lines.push(cells.map(csvCell).join(","));
   };
 
-  pushRow(["PehlaRupee Simulation Report"]);
+  pushRow(["FirstRupee Simulation Report"]);
   pushRow(["Venture Name", input.name]);
   pushRow(["Business Model", input.model]);
   pushRow(["Sales Channel", input.channel]);
@@ -62,7 +62,7 @@ export function ExportReportButton({ input, result }: { input: VentureInput; res
 
     const a = document.createElement("a");
     a.href = url;
-    a.download = `pehlarupee-${slug}-report.csv`;
+    a.download = `firstrupee-${slug}-report.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

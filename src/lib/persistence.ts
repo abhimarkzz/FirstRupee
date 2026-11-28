@@ -8,10 +8,26 @@ import { createClient } from "@/lib/supabase/client";
 import { sanitizeUntrustedText, validateProofFileMeta } from "@/engine/validation";
 import type { VentureListItem } from "@/components/route-helpers";
 
-export const KEY_MILESTONES = "pehlarupee.milestones.v2";
-export const KEY_MILESTONE_PROOFS = "pehlarupee.milestoneProofs.v1";
-export const KEY_SPEND_LOG = "pehlarupee.log.v2";
-export const KEY_CUSTOM_VENTURES = "pehlarupee.customVentures.v1";
+export const KEY_MILESTONES = "firstrupee.milestones.v2";
+export const KEY_MILESTONE_PROOFS = "firstrupee.milestoneProofs.v1";
+export const KEY_SPEND_LOG = "firstrupee.log.v2";
+export const KEY_CUSTOM_VENTURES = "firstrupee.customVentures.v1";
+
+const LEGACY_KEYS: Record<string, string> = {
+  [KEY_MILESTONES]: "pehlarupee.milestones.v2",
+  [KEY_MILESTONE_PROOFS]: "pehlarupee.milestoneProofs.v1",
+  [KEY_SPEND_LOG]: "pehlarupee.log.v2",
+  [KEY_CUSTOM_VENTURES]: "pehlarupee.customVentures.v1",
+};
+
+export interface ProfileRowSummary {
+  fullName: string | null;
+  email: string | null;
+  role: "student" | "organizer" | null;
+  founderStage: "have_startup" | "building_idea" | "exploring" | null;
+  orgName: string | null;
+  onboardingCompleted: boolean;
+}
 
 export interface UserProfileSummary {
   id: string;
@@ -22,6 +38,22 @@ export interface UserProfileSummary {
   founderStage: "have_startup" | "building_idea" | "exploring" | null;
   orgName: string | null;
   onboardingCompleted: boolean;
+}
+
+export function mergeUserAndProfile(
+  user: UserProfileSummary,
+  profile: ProfileRowSummary | null
+): UserProfileSummary {
+  if (!profile) return user;
+  return {
+    ...user,
+    email: user.email ?? profile.email,
+    fullName: profile.fullName ?? user.fullName,
+    role: profile.role ?? user.role,
+    founderStage: profile.founderStage ?? user.founderStage,
+    orgName: profile.orgName ?? user.orgName,
+    onboardingCompleted: profile.onboardingCompleted || user.onboardingCompleted,
+  };
 }
 
 export interface MilestoneProofRecord {
@@ -51,7 +83,17 @@ export interface HydratedWorkspace {
 export function readLocalStorage<T>(key: string): T | null {
   try {
     const raw = window.localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : null;
+    if (raw !== null) {
+      return JSON.parse(raw) as T;
+    }
+    const legacyKey = LEGACY_KEYS[key];
+    if (legacyKey) {
+      const legacyRaw = window.localStorage.getItem(legacyKey);
+      if (legacyRaw !== null) {
+        return JSON.parse(legacyRaw) as T;
+      }
+    }
+    return null;
   } catch {
     return null;
   }
@@ -67,9 +109,11 @@ export function writeLocalStorage(key: string, value: unknown): void {
 
 export function clearLocalStorage(): void {
   try {
-    window.localStorage.removeItem(KEY_MILESTONES);
-    window.localStorage.removeItem(KEY_MILESTONE_PROOFS);
-    window.localStorage.removeItem(KEY_SPEND_LOG);
+    for (const key of [KEY_MILESTONES, KEY_MILESTONE_PROOFS, KEY_SPEND_LOG]) {
+      window.localStorage.removeItem(key);
+      const legacyKey = LEGACY_KEYS[key];
+      if (legacyKey) window.localStorage.removeItem(legacyKey);
+    }
   } catch {
     /* storage unavailable */
   }
@@ -126,61 +170,79 @@ export async function loadWorkspace(
     return loadGuestWorkspace();
   }
 
+  let verifiedUser: { id: string; email?: string | null; user_metadata?: Record<string, unknown> } | null = null;
   try {
     const {
       data: { user },
     } = await supabase.auth.getUser();
+    verifiedUser = user;
+  } catch {
+    return loadGuestWorkspace();
+  }
 
-    if (!user) {
-      return loadGuestWorkspace();
-    }
+  if (!verifiedUser) {
+    return loadGuestWorkspace();
+  }
 
+  const meta = (verifiedUser.user_metadata ?? {}) as Record<string, unknown>;
+  let userSummary: UserProfileSummary = {
+    id: verifiedUser.id,
+    email: verifiedUser.email ?? null,
+    fullName:
+      (typeof meta.full_name === "string" ? meta.full_name : null) ??
+      (typeof meta.name === "string" ? meta.name : null),
+    avatarUrl: typeof meta.avatar_url === "string" ? meta.avatar_url : null,
+    role: null,
+    founderStage: null,
+    orgName: null,
+    onboardingCompleted: false,
+  };
+
+  let activeVentureId: string | null = null;
+  let activeInput: VentureInput | null = null;
+  const customVentures: VentureListItem[] = [];
+  const proofs: Record<string, MilestoneProofRecord> = {};
+  let spendLogs: SpendLogEntry[] | null = null;
+  let cohort: CohortSummary | null = null;
+  let organizerVentures: ECellCohortRow[] = [];
+
+  try {
     const { data: profileRow } = await supabase
       .from("profiles")
       .select("id, full_name, email, role, founder_stage, org_name, onboarding_completed")
-      .eq("id", user.id)
+      .eq("id", verifiedUser.id)
       .maybeSingle();
 
-    const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
-    const userSummary: UserProfileSummary = {
-      id: user.id,
-      email: user.email ?? profileRow?.email ?? null,
-      fullName:
-        profileRow?.full_name ??
-        (typeof meta.full_name === "string" ? meta.full_name : null) ??
-        (typeof meta.name === "string" ? meta.name : null),
-      avatarUrl: typeof meta.avatar_url === "string" ? meta.avatar_url : null,
-      role:
-        profileRow?.role === "student" || profileRow?.role === "organizer"
-          ? profileRow.role
-          : null,
-      founderStage:
-        profileRow?.founder_stage === "have_startup" ||
-        profileRow?.founder_stage === "building_idea" ||
-        profileRow?.founder_stage === "exploring"
-          ? profileRow.founder_stage
-          : null,
-      orgName: profileRow?.org_name ?? null,
-      onboardingCompleted: Boolean(profileRow?.onboarding_completed),
-    };
+    if (profileRow) {
+      userSummary = mergeUserAndProfile(userSummary, {
+        fullName: profileRow.full_name ?? null,
+        email: profileRow.email ?? null,
+        role:
+          profileRow.role === "student" || profileRow.role === "organizer"
+            ? profileRow.role
+            : null,
+        founderStage:
+          profileRow.founder_stage === "have_startup" ||
+          profileRow.founder_stage === "building_idea" ||
+          profileRow.founder_stage === "exploring"
+            ? profileRow.founder_stage
+            : null,
+        orgName: profileRow.org_name ?? null,
+        onboardingCompleted: Boolean(profileRow.onboarding_completed),
+      });
+    }
 
-    // Fetch user's ventures
     const { data: ventureRows } = await supabase
       .from("ventures")
       .select("id, cohort_id, input_json")
-      .eq("user_id", user.id)
+      .eq("user_id", verifiedUser.id)
       .order("updated_at", { ascending: false });
-
-    let activeVentureId: string | null = null;
-    let activeInput: VentureInput | null = null;
-    const customVentures: VentureListItem[] = [];
 
     if (ventureRows && ventureRows.length > 0) {
       activeVentureId = String(ventureRows[0].id);
       activeInput = ventureRows[0].input_json as VentureInput;
 
-      for (let i = 0; i < ventureRows.length; i++) {
-        const row = ventureRows[i];
+      for (const row of ventureRows) {
         const inp = row.input_json as VentureInput | null;
         if (inp && inp.name) {
           customVentures.push({
@@ -193,7 +255,6 @@ export async function loadWorkspace(
         }
       }
     } else {
-      // Seed initial cloud venture for signed-in user
       let matchedCohortId: string | null = null;
       if (userSummary.orgName) {
         const { data: orgCohort } = await supabase
@@ -212,7 +273,7 @@ export async function loadWorkspace(
       const { data: inserted } = await supabase
         .from("ventures")
         .insert({
-          user_id: user.id,
+          user_id: verifiedUser.id,
           cohort_id: matchedCohortId,
           input_json: defaultInput,
           readiness_score: defaultResult.readiness.totalScore,
@@ -240,9 +301,6 @@ export async function loadWorkspace(
         }
       }
     }
-
-    const proofs: Record<string, MilestoneProofRecord> = {};
-    let spendLogs: SpendLogEntry[] | null = null;
 
     if (activeVentureId) {
       const [{ data: msRows }, { data: logRows }] = await Promise.all([
@@ -277,37 +335,30 @@ export async function loadWorkspace(
       }
     }
 
-    // Fetch server-verified cohort data (student's joined cohort OR organizer's cohort + ventures)
-    let cohort: CohortSummary | null = null;
-    let organizerVentures: ECellCohortRow[] = [];
-    try {
-      const res = await fetch("/api/cohort", { cache: "no-store" });
-      if (res.ok) {
-        const cohortData = (await res.json()) as {
-          cohort: CohortSummary | null;
-          ventures: ECellCohortRow[];
-        };
-        cohort = cohortData.cohort;
-        organizerVentures = cohortData.ventures ?? [];
-      }
-    } catch {
-      /* non-fatal */
+    const res = await fetch("/api/cohort", { cache: "no-store" });
+    if (res.ok) {
+      const cohortData = (await res.json()) as {
+        cohort: CohortSummary | null;
+        ventures: ECellCohortRow[];
+      };
+      cohort = cohortData.cohort;
+      organizerVentures = cohortData.ventures ?? [];
     }
-
-    return {
-      mode: "cloud",
-      user: userSummary,
-      activeVentureId,
-      activeInput,
-      customVentures,
-      proofs,
-      spendLogs,
-      cohort,
-      organizerVentures,
-    };
   } catch {
-    return loadGuestWorkspace();
+    /* keep authenticated userSummary even if optional table reads fail */
   }
+
+  return {
+    mode: "cloud",
+    user: userSummary,
+    activeVentureId,
+    activeInput,
+    customVentures,
+    proofs,
+    spendLogs,
+    cohort,
+    organizerVentures,
+  };
 }
 
 export async function syncCloudVenture(params: {

@@ -125,7 +125,7 @@ export function AuthCard({ mode, initialError = null }: Props) {
     }
   }
 
-  const heading = mode === "login" ? "Sign in to PehlaRupee" : "Create your PehlaRupee account";
+  const heading = mode === "login" ? "Sign in to FirstRupee" : "Create your FirstRupee account";
   const sub =
     mode === "login"
       ? "Sync your venture ledger, milestones, and E-Cell cohort."
@@ -136,7 +136,7 @@ export function AuthCard({ mode, initialError = null }: Props) {
       <div className="w-full max-w-md space-y-5">
         <div className="flex items-baseline justify-between">
           <Link href="/" className="font-[family-name:var(--font-display)] text-xl font-bold text-ink no-underline">
-            PehlaRupee
+            FirstRupee
           </Link>
           <span className="text-sm text-muted">Student Venture Ledger</span>
         </div>

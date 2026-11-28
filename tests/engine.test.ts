@@ -27,7 +27,7 @@ import { GET as cohortGet } from "../src/app/api/cohort/route";
 import { proxy } from "../src/proxy";
 import { NextRequest } from "next/server";
 
-describe("PehlaRupee 2026 Simulation Engine", () => {
+describe("FirstRupee 2026 Simulation Engine", () => {
   const campusApparelPreset = VENTURE_PRESETS.find(
     (p) => p.id === "campus_apparel_d2c"
   );
@@ -223,7 +223,7 @@ describe("PehlaRupee 2026 Simulation Engine", () => {
   });
 });
 
-describe("PehlaRupee Validation, Hardened APIs & Offline Mentor", () => {
+describe("FirstRupee Validation, Hardened APIs & Offline Mentor", () => {
   const baseInput = VENTURE_PRESETS[0].input;
 
   it("(e) Zod rejects negative, NaN, Infinity, and oversized (>400 chars) inputs", () => {

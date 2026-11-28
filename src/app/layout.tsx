@@ -18,7 +18,7 @@ const mono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "PehlaRupee Simulator",
+  title: "FirstRupee Simulator",
   description:
     "See the quiet costs, fragilities and survival odds of your first venture before you spend your first rupee.",
 };

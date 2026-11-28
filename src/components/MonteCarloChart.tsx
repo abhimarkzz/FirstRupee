@@ -2,7 +2,7 @@
 
 import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { MonteCarloResult } from "@/types/contracts";
-import { count, inr } from "./format";
+import { CHART_TOOLTIP_STYLE, count, inr } from "./format";
 
 export function MonteCarloChart({ mc }: { mc: MonteCarloResult }) {
   const data = mc.histogram.map((b) => ({ x: b.bucketINR, n: b.count }));
@@ -25,7 +25,7 @@ export function MonteCarloChart({ mc }: { mc: MonteCarloResult }) {
               <CartesianGrid stroke="#E2E6EE" vertical={false} />
               <XAxis type="number" dataKey="x" domain={[(m: number) => Math.min(m, 0), (m: number) => Math.max(m, 0)]} tickFormatter={k} tick={{ fontSize: 12, fill: "#475569", fontFamily: "var(--font-num)" }} tickLine={false} axisLine={{ stroke: "#E2E6EE" }} />
               <YAxis width={36} tick={{ fontSize: 12, fill: "#475569", fontFamily: "var(--font-num)" }} tickLine={false} axisLine={false} allowDecimals={false} />
-              <Tooltip cursor={{ stroke: "#475569" }} labelFormatter={(v) => `Around ${inr(Number(v))}`} formatter={(v) => [`${v} months`, "Count"]} contentStyle={{ border: "1px solid #E2E6EE", borderRadius: 6, boxShadow: "none", fontSize: 13 }} />
+              <Tooltip cursor={{ stroke: "#475569" }} labelFormatter={(v) => `Around ${inr(Number(v))}`} formatter={(v) => [`${v} months`, "Count"]} contentStyle={CHART_TOOLTIP_STYLE} />
               <Area type="monotone" dataKey="n" stroke="#1D4ED8" strokeWidth={2} fill="#1D4ED8" fillOpacity={0.12} isAnimationActive={false} />
               <ReferenceLine x={0} stroke="#BE123C" strokeWidth={2} label={{ value: "₹0 break-even", position: "insideTopRight", fill: "#BE123C", fontSize: 12 }} />
               <ReferenceLine x={mc.p10MonthlyProfitINR} stroke="#B45309" strokeDasharray="4 3" />

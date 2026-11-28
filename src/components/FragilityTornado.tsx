@@ -2,7 +2,7 @@
 
 import { Bar, BarChart, LabelList, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { FragilityFactor } from "@/types/contracts";
-import { inr } from "./format";
+import { CHART_TOOLTIP_STYLE, inr } from "./format";
 
 interface Row {
   label: string;
@@ -115,7 +115,7 @@ export function FragilityTornado({ factors }: { factors: FragilityFactor[] }) {
                   const row = payload?.[0]?.payload as Row | undefined;
                   return row ? `${label} · Swing ${inr(row.swingINR)} (${SEV[row.severity]})` : String(label);
                 }}
-                contentStyle={{ border: "1px solid #E2E6EE", borderRadius: 6, boxShadow: "none", fontSize: 13 }}
+                contentStyle={CHART_TOOLTIP_STYLE}
               />
               <Bar dataKey="down" name="Downside" stackId="s" fill="#BE123C" isAnimationActive={false} radius={2}>
                 <LabelList dataKey="down" content={renderSideLabel("down")} />
