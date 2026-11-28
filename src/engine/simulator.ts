@@ -114,7 +114,7 @@ interface UnitEconomicsSnapshot {
   trueMarginPerUnitINR: number;
   trueMarginPct: number;
   totalHiddenCostPerUnitINR: number;
-  breakEvenUnits: number;
+  breakEvenUnits: number | null;
   monthsToBreakEven: number;
   deliveredUnits: number;
   effectiveRtoRate: number;
@@ -319,17 +319,26 @@ function computeUnitEconomics(input: SanitizedInput): UnitEconomicsSnapshot {
     rtoLossPerDeliveredUnit +
     wastageCost;
   const unitContribution = price - variableCostPerUnit;
+  // Convert contribution to ordered-unit basis (same unit basis as expectedMonthlyUnits)
+  const orderedContributionPerUnit =
+    (1 - effectiveRtoRate) * unitContribution;
   const monthlyCommitments =
     input.monthlyFixedCostINR +
     input.marketingSpendMonthlyINR +
     founderMonthlyCost;
 
-  let breakEvenUnits = 0;
+  let breakEvenUnits: number | null = null;
   let monthsToBreakEven = 0;
-  if (monthlyCommitments > 0 && unitContribution > 0) {
-    breakEvenUnits = Math.ceil(monthlyCommitments / unitContribution);
-    if (deliveredUnits > 0) {
-      monthsToBreakEven = round2(breakEvenUnits / deliveredUnits);
+  if (orderedContributionPerUnit > 0) {
+    if (monthlyCommitments <= 0) {
+      breakEvenUnits = 0;
+    } else {
+      breakEvenUnits = Math.ceil(
+        monthlyCommitments / orderedContributionPerUnit
+      );
+      if (orderedUnits > 0) {
+        monthsToBreakEven = round2(breakEvenUnits / orderedUnits);
+      }
     }
   }
 

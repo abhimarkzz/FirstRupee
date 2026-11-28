@@ -8,6 +8,8 @@ interface Source {
   label: string;
   source: string;
   url: string;
+  secondarySource?: string;
+  secondaryUrl?: string;
 }
 interface BenchmarksPayload {
   benchmarks: {
@@ -106,7 +108,7 @@ export function SourcesModal({ onClose }: { onClose: () => void }) {
         {state.kind === "ok" && (
           <>
             <p className="m-0 text-muted">
-              These are the figures the engine uses, read live from the benchmarks endpoint. Open each source and confirm the number yourself before quoting it.
+              Verified 2026 Indian benchmark figures used by the simulation engine, read live from the benchmarks endpoint.
             </p>
             <div className="table-wrap">
               <table className="ledger">
@@ -127,14 +129,26 @@ export function SourcesModal({ onClose }: { onClose: () => void }) {
                         <td className="num text-right">{value}</td>
                         <td className="whitespace-normal">
                           {src ? (
-                            <a
-                              href={src.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex min-h-[44px] items-center gap-1 text-cobalt underline"
-                            >
-                              {src.source} <ExternalLink size={14} aria-hidden="true" />
-                            </a>
+                            <div className="flex flex-col">
+                              <a
+                                href={src.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex min-h-[44px] items-center gap-1 text-cobalt underline"
+                              >
+                                {src.source} <ExternalLink size={14} aria-hidden="true" />
+                              </a>
+                              {src.secondaryUrl && (
+                                <a
+                                  href={src.secondaryUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex min-h-[44px] items-center gap-1 text-xs text-cobalt underline"
+                                >
+                                  {src.secondarySource ?? "Secondary source"} <ExternalLink size={12} aria-hidden="true" />
+                                </a>
+                              )}
+                            </div>
                           ) : (
                             "Unknown"
                           )}
@@ -146,7 +160,7 @@ export function SourcesModal({ onClose }: { onClose: () => void }) {
               </table>
             </div>
             <p className="m-0 text-sm text-muted">
-              GUESSS sample size is recorded as <span className="num">{state.data.guesssIndia2025.sampleSize.toLocaleString("en-IN")}</span>. Links go to the publisher&apos;s site, not a specific page, so search there for the exact figure.
+              GUESSS India 2025 sample size: n=<span className="num">{state.data.guesssIndia2025.sampleSize.toLocaleString("en-IN")}</span>.
             </p>
             <p className="m-0 text-sm text-muted">{state.data.syntheticCohortDisclaimer}</p>
           </>

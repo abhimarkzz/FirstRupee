@@ -3,9 +3,16 @@ import { count, inr, pct } from "./format";
 
 export function KpiStrip({ r, input }: { r: SimulationResult; input: VentureInput }) {
   const marginTone = r.trueMarginPerUnitINR >= 0 ? "text-safe" : "text-red";
-  const overhead = input.monthlyFixedCostINR + input.marketingSpendMonthlyINR + input.founderHoursMonthly * input.founderHourlyRateINR;
-  const never = r.breakEvenUnits === 0 && overhead > 0;
-  const reachable = !never && input.expectedMonthlyUnits >= r.breakEvenUnits;
+  const cashOverhead = input.monthlyFixedCostINR + input.marketingSpendMonthlyINR;
+  const fullOverhead =
+    cashOverhead + input.founderHoursMonthly * input.founderHourlyRateINR;
+  const unreachable = r.breakEvenUnits === null;
+  const breakEven = r.breakEvenUnits ?? 0;
+  const reachable = !unreachable && input.expectedMonthlyUnits > breakEven;
+  const cashBreakEven =
+    !unreachable && fullOverhead > 0
+      ? Math.ceil((cashOverhead / fullOverhead) * breakEven)
+      : breakEven;
   const p = r.monteCarlo.profitProbabilityPct;
   const probTone = p >= 70 ? "text-safe" : p >= 40 ? "text-amber" : "text-red";
 
@@ -29,14 +36,30 @@ export function KpiStrip({ r, input }: { r: SimulationResult; input: VentureInpu
         </dd>
       </div>
       <div className="kpi">
-        <dt>Break-even units / month</dt>
+        <dt title="Cash break-even vs Full economic break-even incl. founder time">
+          Break-even units / month
+        </dt>
         <dd>
-          {never ? (
-            <span className="text-xl font-bold text-red">Not reachable</span>
+          {unreachable ? (
+            <>
+              <span className="text-lg font-bold text-red">Unreachable at current price</span>
+              <span className="mt-1 block text-xs text-muted">
+                Cash break-even vs Full economic break-even incl. founder time (contribution ≤ ₹0)
+              </span>
+            </>
           ) : (
             <>
-              <span className={`num text-2xl font-bold ${reachable ? "text-safe" : "text-amber"}`}>{count(r.breakEvenUnits)}</span>
+              <span className={`num text-2xl font-bold ${reachable ? "text-safe" : "text-amber"}`}>
+                {count(breakEven)}
+              </span>
               <span className="num ml-2 text-sm text-muted">of {count(input.expectedMonthlyUnits)} planned</span>
+              <span
+                className="mt-1 block text-xs text-muted"
+                title="Cash break-even excludes founder hours; full economic break-even includes founder time."
+              >
+                Cash break-even: <span className="num">{count(cashBreakEven)}</span> vs Full economic break-even:{" "}
+                <span className="num">{count(breakEven)}</span> incl. founder time
+              </span>
             </>
           )}
         </dd>

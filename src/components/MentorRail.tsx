@@ -3,6 +3,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { BadgeCheck, PanelRightClose, PanelRightOpen, SendHorizontal, Sparkles, Zap, ListChecks } from "lucide-react";
 import type { SimulationResult, VentureInput } from "@/types/contracts";
+import { inr } from "./format";
 import { SourcesModal } from "./SourcesModal";
 
 type Source = "Live AI" | "Verified Local Mentor";
@@ -76,7 +77,7 @@ export function MentorRail({ input, result }: { input: VentureInput; result: Sim
 
       <div id="mentor-body" hidden={!open} className="flex min-h-0 flex-1 flex-col">
         <p className="px-4 pt-3 text-sm text-muted">
-          Grounded in your current numbers: true margin <span className="num">{Math.round(result.trueMarginPerUnitINR)}</span> per unit, readiness <span className="num">{result.readiness.totalScore}</span>.
+          Grounded in your current numbers: true margin <span className="num">{inr(result.trueMarginPerUnitINR)}</span> per unit, readiness <span className="num">{result.readiness.totalScore}</span>.
         </p>
         <div className="flex flex-col gap-2 p-4">
           {STARTERS.map((q) => (

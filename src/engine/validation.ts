@@ -138,7 +138,7 @@ export const simulationResultSchema: z.ZodType<SimulationResult> = z.object({
   naiveMarginPerUnitINR: finiteNumber(-1_000_000, 1_000_000),
   trueMarginPerUnitINR: finiteNumber(-1_000_000, 1_000_000),
   trueMarginPct: finiteNumber(-10_000, 10_000),
-  breakEvenUnits: finiteNumber(0, 10_000_000),
+  breakEvenUnits: finiteNumber(0, 10_000_000).nullable(),
   monthsToBreakEven: finiteNumber(0, 10_000),
   totalHiddenCostPerUnitINR: finiteNumber(0, 10_000_000),
   breakdown: z.array(costBreakdownItemSchema).max(30),

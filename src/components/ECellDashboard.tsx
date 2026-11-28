@@ -79,7 +79,18 @@ export function ECellDashboard({ readiness }: { readiness: ReadinessBreakdown })
                 </div>
               </div>
             ))}
-            <p className="text-[0.8125rem] text-muted">Source: {GUESSS_INDIA_2025_STATS.source}. Use Verify Sources in the mentor panel to open the publisher link.</p>
+            <p className="text-[0.8125rem] text-muted">
+              Source:{" "}
+              <a
+                href={GUESSS_INDIA_2025_STATS.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-cobalt underline"
+              >
+                {GUESSS_INDIA_2025_STATS.source}
+              </a>
+              .
+            </p>
           </div>
         </section>
 

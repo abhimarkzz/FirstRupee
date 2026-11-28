@@ -94,7 +94,7 @@ export interface SimulationResult {
   naiveMarginPerUnitINR: number;
   trueMarginPerUnitINR: number;
   trueMarginPct: number;
-  breakEvenUnits: number;
+  breakEvenUnits: number | null;
   monthsToBreakEven: number;
   totalHiddenCostPerUnitINR: number;
   breakdown: CostBreakdownItem[];

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SpendLogEntry, VentureInput } from "@/types/contracts";
-import { VENTURE_PRESETS } from "../src/data/benchmarks-2026";
+import { BENCHMARK_SOURCES, VENTURE_PRESETS } from "../src/data/benchmarks-2026";
 import { runSimulation } from "../src/engine/simulator";
 import { computeDrift, generateFirstSaleRoadmap } from "../src/engine/drift";
 import {
@@ -32,7 +32,11 @@ describe("PehlaRupee 2026 Simulation Engine", () => {
     expect(result.priceCliff.netGainPerUnitINR).toBeGreaterThan(40);
 
     expect(result.naiveMarginPerUnitINR).toBeGreaterThan(500);
-    expect(result.trueMarginPerUnitINR).toBeLessThan(20);
+    expect(result.trueMarginPerUnitINR).toBeLessThan(0);
+    expect(result.breakEvenUnits).not.toBeNull();
+    expect(result.breakEvenUnits!).toBeGreaterThan(
+      campusApparelPreset!.input.expectedMonthlyUnits
+    );
     expect(result.totalHiddenCostPerUnitINR).toBeGreaterThan(500);
 
     for (let i = 1; i < result.fragility.length; i++) {
@@ -127,6 +131,7 @@ describe("PehlaRupee 2026 Simulation Engine", () => {
     expect(elapsedMs).toBeLessThan(50);
 
     const assertAllFinite = (val: unknown): void => {
+      if (val === null) return;
       if (typeof val === "number") {
         expect(Number.isNaN(val)).toBe(false);
         expect(Number.isFinite(val)).toBe(true);
@@ -138,9 +143,34 @@ describe("PehlaRupee 2026 Simulation Engine", () => {
     };
 
     assertAllFinite(res);
+    expect(res.breakEvenUnits).toBeNull();
 
     const edgeDrift = computeDrift([], 0, 0);
     assertAllFinite(edgeDrift);
+  });
+
+  it("(d2) Break-even vs true margin mathematical invariant holds across presets and volume sweeps", () => {
+    for (const preset of VENTURE_PRESETS) {
+      for (const units of [10, 50, 120, 200, 400, 1000]) {
+        const scenario = { ...preset.input, expectedMonthlyUnits: units };
+        const sim = runSimulation(scenario);
+        if (sim.breakEvenUnits !== null && units > sim.breakEvenUnits) {
+          expect(sim.trueMarginPerUnitINR).toBeGreaterThan(0);
+        }
+        if (sim.trueMarginPerUnitINR < 0) {
+          expect(
+            sim.breakEvenUnits === null || sim.breakEvenUnits > units
+          ).toBe(true);
+        }
+      }
+    }
+
+    // Selling below variable cost yields unreachable break-even (null)
+    const underwater = runSimulation({
+      ...campusApparelPreset!.input,
+      sellingPriceINR: 200,
+    });
+    expect(underwater.breakEvenUnits).toBeNull();
   });
 });
 
@@ -238,6 +268,18 @@ describe("PehlaRupee Validation, Hardened APIs & Offline Mentor", () => {
         Math.round(sim.fragility[0].swingINR)
       );
       expect(offline.reply).toContain("₹999");
+      expect(offline.reply).toMatch(/−₹\d+/);
+      expect(offline.reply).not.toContain("₹-");
+
+      expect(BENCHMARK_SOURCES.guesss.url).toBe(
+        "https://www.pib.gov.in/PressReleaseDetail.aspx?PRID=2326409&reg=42&lang=1"
+      );
+      expect(BENCHMARK_SOURCES.amazon.secondaryUrl).toBe(
+        "https://complylocal.com/blog/amazon-seller-fees-india/"
+      );
+      expect(BENCHMARK_SOURCES.rto.secondaryUrl).toBe(
+        "https://unicommerce.com/india-d2c-report-2026-april/"
+      );
 
       const req = new Request("http://localhost/api/mentor", {
         method: "POST",

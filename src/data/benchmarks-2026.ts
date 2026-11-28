@@ -5,6 +5,8 @@ export interface BenchmarkSource {
   label: string;
   source: string;
   url: string;
+  secondarySource?: string;
+  secondaryUrl?: string;
 }
 
 export const BENCHMARK_SOURCES: Record<string, BenchmarkSource> = {
@@ -19,18 +21,22 @@ export const BENCHMARK_SOURCES: Record<string, BenchmarkSource> = {
     label: "Amazon.in Referral, Closing, Weight Handling, GST & TCS/TDS",
     source: "Amazon.in / Complylocal Nov 2026",
     url: "https://sell.amazon.in/fees-and-pricing",
+    secondarySource: "Complylocal India Seller Fees",
+    secondaryUrl: "https://complylocal.com/blog/amazon-seller-fees-india/",
   },
   rto: {
     id: "rto",
     label: "India D2C COD & Prepaid RTO Rates and Loaded RTO Cost",
     source: "ClickPost Nov 2026 / Unicommerce FY26 / GoKwik",
-    url: "https://www.clickpost.ai/blog/rto-in-ecommerce-india",
+    url: "https://www.clickpost.ai/blog/ecommerce-rto-statistics-india",
+    secondarySource: "Unicommerce India D2C Report 2026",
+    secondaryUrl: "https://unicommerce.com/india-d2c-report-2026-april/",
   },
   guesss: {
     id: "guesss",
     label: "GUESSS India 2025 Student Entrepreneurship Survey",
     source: "GUESSS India 2025 (PIB Oct 21, 2026)",
-    url: "https://pib.gov.in/",
+    url: "https://www.pib.gov.in/PressReleaseDetail.aspx?PRID=2326409&reg=42&lang=1",
   },
 };
 
@@ -54,6 +60,7 @@ export const AMAZON_IN_BENCHMARKS = {
   tdsRate: 0.001, // 0.1% TDS cash lockup
   source: "Amazon.in / Complylocal Nov 2026",
   url: "https://sell.amazon.in/fees-and-pricing",
+  secondaryUrl: "https://complylocal.com/blog/amazon-seller-fees-india/",
 } as const;
 
 export const INDIA_RTO_BENCHMARKS = {
@@ -66,7 +73,8 @@ export const INDIA_RTO_BENCHMARKS = {
   rtoHandlingINR: 15,
   damagedCogsRate: 0.1, // 10% damaged COGS per RTO event
   source: "ClickPost Nov 2026 / Unicommerce FY26 / GoKwik",
-  url: "https://www.clickpost.ai/blog/rto-in-ecommerce-india",
+  url: "https://www.clickpost.ai/blog/ecommerce-rto-statistics-india",
+  secondaryUrl: "https://unicommerce.com/india-d2c-report-2026-april/",
 } as const;
 
 export const GUESSS_INDIA_2025_STATS = {
@@ -76,7 +84,7 @@ export const GUESSS_INDIA_2025_STATS = {
   firstSaleGlobalPct: 23,
   noFounderNetworkPct: 50,
   source: "GUESSS India 2025, n=25,783 (PIB Oct 21, 2026)",
-  url: "https://pib.gov.in/",
+  url: "https://www.pib.gov.in/PressReleaseDetail.aspx?PRID=2326409&reg=42&lang=1",
 } as const;
 
 export interface VenturePreset {

@@ -13,7 +13,18 @@ export interface MentorResponsePayload {
 
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 20;
-const GEMINI_TIMEOUT_MS = 6_000;
+const GEMINI_TIMEOUT_MS = 3_500;
+
+function formatInr(amount: number, showPlus = false): string {
+  const rounded = Math.round(amount);
+  if (rounded < 0) {
+    return `−₹${Math.abs(rounded).toLocaleString("en-IN")}`;
+  }
+  if (rounded > 0 && showPlus) {
+    return `+₹${rounded.toLocaleString("en-IN")}`;
+  }
+  return `₹${rounded.toLocaleString("en-IN")}`;
+}
 
 const ipRequestTimestamps = new Map<string, number[]>();
 
@@ -60,11 +71,11 @@ export function buildOfflineMentorResponse(
   const survivalPct = simulation.monteCarlo.profitProbabilityPct.toFixed(1);
 
   const cliffClause = cliff.triggered
-    ? `Your ₹${Math.round(input.sellingPriceINR)} listing crosses Amazon.in's ₹1,000 referral cliff—dropping to ₹${cliff.suggestedPriceINR} adds ₹${cliff.netGainPerUnitINR.toFixed(0)}/unit immediately.`
-    : `Your #1 swing risk is ${fragilityLabel} at ₹${fragilitySwing}/unit.`;
+    ? `Your ${formatInr(input.sellingPriceINR)} listing crosses Amazon.in's ₹1,000 referral cliff—dropping to ${formatInr(cliff.suggestedPriceINR)} adds ${formatInr(cliff.netGainPerUnitINR)}/unit immediately.`
+    : `Your #1 swing risk is ${fragilityLabel} at ${formatInr(fragilitySwing)}/unit.`;
 
   const nextStep = topFix
-    ? `${topFix.title}: ${topFix.action} (+₹${topFix.projectedMarginGainINR.toFixed(0)}/unit, +${topFix.projectedSurvivalGainPct.toFixed(1)}% survival).`
+    ? `${topFix.title}: ${topFix.action} (${formatInr(topFix.projectedMarginGainINR, true)}/unit, +${topFix.projectedSurvivalGainPct.toFixed(1)}% survival).`
     : "Validate 3 non-friend paid pre-orders via UPI QR before increasing ad or inventory spend.";
 
   const questionFocus = safeQuestion
@@ -72,8 +83,8 @@ export function buildOfflineMentorResponse(
     : "";
 
   const reply = [
-    `${questionFocus}${safeName} shows ₹${naiveMargin}/unit naive margin, but true margin is ₹${trueMargin}/unit (${survivalPct}% profitable months; Readiness ${simulation.readiness.totalScore}/100).`,
-    `${cliffClause} Biggest sensitivity swing: ${fragilityLabel} (₹${fragilitySwing}/unit).`,
+    `${questionFocus}${safeName} shows ${formatInr(naiveMargin)}/unit naive margin, but true margin is ${formatInr(trueMargin)}/unit (${survivalPct}% profitable months; Readiness ${simulation.readiness.totalScore}/100).`,
+    `${cliffClause} Biggest sensitivity swing: ${fragilityLabel} (${formatInr(fragilitySwing)}/unit).`,
     `Before spending more: ${nextStep} Have you tested whether 3 non-friend buyers will pay prepaid UPI today?`,
   ].join(" ");
 
