@@ -1,9 +1,11 @@
 "use client";
 
+import { useState } from "react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import type { SalesChannel, VentureInput } from "@/types/contracts";
-import { VENTURE_PRESETS } from "@/data/benchmarks-2026";
-import { CHANNEL_OPTIONS } from "./route-helpers";
+import { CHANNEL_OPTIONS, type VentureListItem } from "./route-helpers";
 import { count, inr } from "./format";
+import { NewVentureModal } from "./NewVentureModal";
 
 interface SliderProps {
   id: string;
@@ -46,12 +48,28 @@ function Slider({ id, label, value, min, max, step, badge, onChange }: SliderPro
 
 interface Props {
   input: VentureInput;
+  ventures: VentureListItem[];
   presetId: string;
   onPreset: (id: string) => void;
   onChange: (patch: Partial<VentureInput>) => void;
+  onCreateVenture: (input: VentureInput) => void;
+  onRenameVenture: (id: string, name: string) => void;
+  onDeleteVenture: (id: string) => void;
 }
 
-export function InputRail({ input, presetId, onPreset, onChange }: Props) {
+export function InputRail({
+  input,
+  ventures,
+  presetId,
+  onPreset,
+  onChange,
+  onCreateVenture,
+  onRenameVenture,
+  onDeleteVenture,
+}: Props) {
+  const [creating, setCreating] = useState(false);
+  const [renaming, setRenaming] = useState<VentureListItem | null>(null);
+
   return (
     <aside aria-label="Venture inputs" className="sheet h-fit lg:sticky lg:top-4">
       <div className="sheet-head">
@@ -61,20 +79,57 @@ export function InputRail({ input, presetId, onPreset, onChange }: Props) {
 
       <div className="space-y-6 p-4">
         <fieldset className="m-0 border-0 p-0">
-          <legend className="mb-2 font-medium">Preset</legend>
-          <div role="radiogroup" aria-label="Preset venture" className="grid grid-cols-2 gap-2 lg:grid-cols-1">
-            {VENTURE_PRESETS.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                role="radio"
-                aria-checked={presetId === p.id}
-                className="preset-btn"
-                onClick={() => onPreset(p.id)}
-              >
-                <span className="block leading-tight">{p.label}</span>
-                <span className="mt-0.5 hidden text-[0.8125rem] font-normal text-muted lg:block">{p.tagline}</span>
-              </button>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <legend className="font-medium">Ventures</legend>
+            <button
+              type="button"
+              className="btn btn-quiet px-3 text-sm"
+              onClick={() => setCreating(true)}
+            >
+              <Plus size={16} aria-hidden="true" /> New Venture
+            </button>
+          </div>
+          <div role="radiogroup" aria-label="Preset or custom venture" className="grid grid-cols-1 gap-2">
+            {ventures.map((v) => (
+              <div key={v.id} className="flex items-stretch gap-1">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={presetId === v.id}
+                  className="preset-btn min-w-0 flex-1"
+                  onClick={() => onPreset(v.id)}
+                >
+                  <span className="block truncate leading-tight">
+                    {v.label}
+                    {v.isCustom && (
+                      <span className="ml-2 text-xs font-medium text-cobalt">Custom</span>
+                    )}
+                  </span>
+                  <span className="mt-0.5 hidden text-[0.8125rem] font-normal text-muted lg:block">
+                    {v.tagline}
+                  </span>
+                </button>
+                {v.isCustom && (
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      aria-label={`Rename ${v.label}`}
+                      onClick={() => setRenaming(v)}
+                    >
+                      <Pencil size={16} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn text-red"
+                      aria-label={`Delete ${v.label}`}
+                      onClick={() => onDeleteVenture(v.id)}
+                    >
+                      <Trash2 size={16} aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+              </div>
             ))}
           </div>
         </fieldset>
@@ -110,6 +165,22 @@ export function InputRail({ input, presetId, onPreset, onChange }: Props) {
           <Slider id="in-cap" label="Starting capital" value={input.startingCapitalINR} min={0} max={300000} step={5000} badge={inr(input.startingCapitalINR)} onChange={(n) => onChange({ startingCapitalINR: n })} />
         </fieldset>
       </div>
+
+      {creating && (
+        <NewVentureModal
+          mode="create"
+          onClose={() => setCreating(false)}
+          onCreate={onCreateVenture}
+        />
+      )}
+      {renaming && (
+        <NewVentureModal
+          mode="rename"
+          initialName={renaming.label}
+          onClose={() => setRenaming(null)}
+          onRename={(newName) => onRenameVenture(renaming.id, newName)}
+        />
+      )}
     </aside>
   );
 }

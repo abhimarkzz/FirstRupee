@@ -1,9 +1,11 @@
 "use client";
 
 import { useRef, type KeyboardEvent } from "react";
-import { Presentation, RotateCcw, ShieldAlert, ShieldCheck, ShieldX } from "lucide-react";
+import Link from "next/link";
+import { LogIn, LogOut, Presentation, RotateCcw, ShieldAlert, ShieldCheck, ShieldX } from "lucide-react";
 import type { ReadinessBreakdown } from "@/types/contracts";
-import { VENTURE_PRESETS } from "@/data/benchmarks-2026";
+import type { UserProfileSummary } from "@/lib/persistence";
+import type { VentureListItem } from "./route-helpers";
 
 export type TabId = "simulator" | "route" | "cohort";
 
@@ -16,15 +18,30 @@ const TABS: { id: TabId; label: string }[] = [
 interface Props {
   tab: TabId;
   onTab: (t: TabId) => void;
+  ventures: VentureListItem[];
   presetId: string;
   onPreset: (id: string) => void;
   readiness: ReadinessBreakdown;
   demoMode: boolean;
   onToggleDemo: () => void;
   onReset: () => void;
+  user: UserProfileSummary | null;
+  onSignOut: () => void;
 }
 
-export function WorkbenchHeader({ tab, onTab, presetId, onPreset, readiness, demoMode, onToggleDemo, onReset }: Props) {
+export function WorkbenchHeader({
+  tab,
+  onTab,
+  ventures,
+  presetId,
+  onPreset,
+  readiness,
+  demoMode,
+  onToggleDemo,
+  onReset,
+  user,
+  onSignOut,
+}: Props) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   function onKey(e: KeyboardEvent, idx: number) {
     let n = -1;
@@ -41,9 +58,22 @@ export function WorkbenchHeader({ tab, onTab, presetId, onPreset, readiness, dem
   const tone = g === "Ready to Spend" ? "pill-safe" : g === "Fix Fragilities" ? "pill-warn" : "pill-bad";
   const Icon = g === "Ready to Spend" ? ShieldCheck : g === "Fix Fragilities" ? ShieldAlert : ShieldX;
 
+  const displayName = user?.fullName || user?.email || "Founder";
+  const initials = displayName
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? "")
+    .join("") || "F";
+  const roleLabel =
+    user?.role === "organizer"
+      ? "Organizer"
+      : user?.role === "student"
+        ? "Student"
+        : "Account";
+
   return (
     <header className="app-header">
-      <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-x-6 gap-y-3 px-4 pt-3 sm:px-6">
+      <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-x-4 gap-y-3 px-4 pt-3 sm:px-6">
         <p className="font-[family-name:var(--font-display)] text-xl font-bold">PehlaRupee</p>
 
         <div className="order-3 w-full min-w-0 sm:order-none sm:w-auto sm:flex-1 sm:max-w-xs">
@@ -51,7 +81,7 @@ export function WorkbenchHeader({ tab, onTab, presetId, onPreset, readiness, dem
             Venture preset
           </label>
           <select id="hdr-preset" className="select" value={presetId} onChange={(e) => onPreset(e.target.value)}>
-            {VENTURE_PRESETS.map((p) => (
+            {ventures.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.label}
               </option>
@@ -59,7 +89,7 @@ export function WorkbenchHeader({ tab, onTab, presetId, onPreset, readiness, dem
           </select>
         </div>
 
-        <div className="order-4 flex w-full gap-2 sm:order-none sm:ml-auto sm:w-auto">
+        <div className="order-4 flex w-full flex-wrap items-center gap-2 sm:order-none sm:ml-auto sm:w-auto">
           <button type="button" className={`btn flex-1 sm:flex-none ${demoMode ? "" : "btn-quiet"}`} aria-pressed={demoMode} onClick={onToggleDemo}>
             <Presentation size={18} aria-hidden="true" /> Judge Demo Mode
           </button>
@@ -75,6 +105,42 @@ export function WorkbenchHeader({ tab, onTab, presetId, onPreset, readiness, dem
             <span className="hidden sm:inline"> · {g}</span>
           </span>
         </div>
+
+        {user ? (
+          <div className="order-5 flex w-full flex-wrap items-center justify-between gap-2 border-t border-rule pt-2 sm:order-none sm:w-auto sm:border-t-0 sm:pt-0">
+            <div className="flex min-w-0 items-center gap-2">
+              {user.avatarUrl ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={user.avatarUrl}
+                  alt={displayName}
+                  width={32}
+                  height={32}
+                  referrerPolicy="no-referrer"
+                  className="h-8 w-8 rounded-full border border-rule object-cover"
+                />
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-rule bg-canvas text-xs font-bold text-ink"
+                >
+                  {initials}
+                </span>
+              )}
+              <span className="max-w-[120px] truncate text-sm font-medium">{displayName}</span>
+              <span className="badge text-xs">{roleLabel}</span>
+            </div>
+            <button type="button" className="btn btn-quiet px-3 text-sm" onClick={onSignOut}>
+              <LogOut size={16} aria-hidden="true" /> Sign out
+            </button>
+          </div>
+        ) : (
+          <div className="order-5 flex items-center gap-2 sm:order-none">
+            <Link href="/login" className="btn btn-quiet px-3 text-sm no-underline">
+              <LogIn size={16} aria-hidden="true" /> Sign in
+            </Link>
+          </div>
+        )}
       </div>
 
       <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-6">

@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { X, BookOpenText } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { X, BookOpenText, Copy, Check, Users } from "lucide-react";
 import type { ECellCohortRow, ReadinessBreakdown } from "@/types/contracts";
-import { GUESSS_INDIA_2025_STATS, SYNTHETIC_COHORT_DISCLAIMER, SYNTHETIC_ECELL_COHORT as COHORT } from "@/data/benchmarks-2026";
+import { GUESSS_INDIA_2025_STATS, SYNTHETIC_ECELL_COHORT } from "@/data/benchmarks-2026";
+import type { CohortSummary, UserProfileSummary } from "@/lib/persistence";
 import { pct } from "./format";
 
 const STAGES: { id: ECellCohortRow["stage"]; label: string }[] = [
@@ -15,10 +17,29 @@ const STAGES: { id: ECellCohortRow["stage"]; label: string }[] = [
 const ORDER = STAGES.map((s) => s.id);
 const stageLabel = (s: ECellCohortRow["stage"]) => STAGES.find((x) => x.id === s)?.label ?? s;
 
-export function ECellDashboard({ readiness }: { readiness: ReadinessBreakdown }) {
+interface Props {
+  readiness: ReadinessBreakdown;
+  user: UserProfileSummary | null;
+  cohort: CohortSummary | null;
+  organizerVentures: ECellCohortRow[];
+  onCohortJoined: (cohort: CohortSummary) => void;
+}
+
+export function ECellDashboard({
+  readiness,
+  user,
+  cohort,
+  organizerVentures,
+  onCohortJoined,
+}: Props) {
   const [stage, setStage] = useState("all");
   const [domain, setDomain] = useState("all");
   const [drawer, setDrawer] = useState(false);
+  const [inviteInput, setInviteInput] = useState("");
+  const [joinBusy, setJoinBusy] = useState(false);
+  const [joinError, setJoinError] = useState<string | null>(null);
+  const [joinSuccess, setJoinSuccess] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
   const openRef = useRef<HTMLButtonElement>(null);
 
@@ -35,11 +56,21 @@ export function ECellDashboard({ readiness }: { readiness: ReadinessBreakdown })
     return () => window.removeEventListener("keydown", onKey);
   }, [drawer]);
 
-  const total = COHORT.length;
-  const funnel = STAGES.map((s) => ({ ...s, n: COHORT.filter((c) => ORDER.indexOf(c.stage) >= ORDER.indexOf(s.id)).length }));
-  const cohortConv = Math.round((funnel[3].n / total) * 100);
-  const domains = Array.from(new Set(COHORT.map((c) => c.domain))).sort();
-  const rows = COHORT.filter((c) => (stage === "all" || c.stage === stage) && (domain === "all" || c.domain === domain));
+  const isOrganizer = user?.role === "organizer";
+  const activeData: ECellCohortRow[] = isOrganizer
+    ? organizerVentures
+    : SYNTHETIC_ECELL_COHORT;
+
+  const total = activeData.length;
+  const funnel = STAGES.map((s) => ({
+    ...s,
+    n: activeData.filter((c) => ORDER.indexOf(c.stage) >= ORDER.indexOf(s.id)).length,
+  }));
+  const cohortConv = total > 0 ? Math.round((funnel[3].n / total) * 100) : 0;
+  const domains = Array.from(new Set(activeData.map((c) => c.domain))).sort();
+  const rows = activeData.filter(
+    (c) => (stage === "all" || c.stage === stage) && (domain === "all" || c.domain === domain)
+  );
 
   const parts: [string, number, number][] = [
     ["Margin", readiness.marginScore, 30],
@@ -47,6 +78,53 @@ export function ECellDashboard({ readiness }: { readiness: ReadinessBreakdown })
     ["Runway", readiness.runwayScore, 20],
     ["Validation", readiness.validationScore, 25],
   ];
+
+  async function copyInvite() {
+    if (!cohort?.inviteCode) return;
+    try {
+      await navigator.clipboard.writeText(cohort.inviteCode);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  async function handleJoinCohort(e: FormEvent) {
+    e.preventDefault();
+    if (joinBusy) return;
+    setJoinError(null);
+    setJoinSuccess(null);
+    const code = inviteInput.trim().toUpperCase();
+    if (!/^[A-Z0-9]{6}$/.test(code)) {
+      setJoinError("Enter a 6-character college invite code (letters & digits).");
+      return;
+    }
+
+    setJoinBusy(true);
+    try {
+      const res = await fetch("/api/cohort", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ inviteCode: code }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        cohort?: CohortSummary;
+        error?: string;
+      };
+      if (!res.ok || !data.cohort) {
+        setJoinError(data.error ?? "Could not join cohort.");
+        return;
+      }
+      onCohortJoined(data.cohort);
+      setJoinSuccess(`Joined ${data.cohort.collegeName} (${data.cohort.inviteCode}).`);
+      setInviteInput("");
+    } catch {
+      setJoinError("Network error while joining cohort.");
+    } finally {
+      setJoinBusy(false);
+    }
+  }
 
   return (
     <div className="flex flex-col gap-5">
@@ -56,6 +134,87 @@ export function ECellDashboard({ readiness }: { readiness: ReadinessBreakdown })
           <BookOpenText size={18} aria-hidden="true" /> How readiness is scored
         </button>
       </div>
+
+      {isOrganizer ? (
+        <section className="sheet" aria-labelledby="org-cohort-h">
+          <div className="sheet-head">
+            <h2 id="org-cohort-h" className="flex items-center gap-2">
+              <Users size={18} aria-hidden="true" />
+              {cohort ? cohort.collegeName : user?.orgName || "Organizer Cohort"}
+            </h2>
+            <span className="sheet-note">Live Supabase cohort</span>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+            {cohort ? (
+              <>
+                <div>
+                  <p className="m-0 text-sm text-muted">Share this 6-character invite code with your student founders:</p>
+                  <p className="num m-0 mt-1 text-2xl font-bold tracking-widest text-cobalt">{cohort.inviteCode}</p>
+                </div>
+                <button type="button" className="btn btn-quiet" onClick={() => void copyInvite()}>
+                  {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+                  {copied ? "Copied code" : "Copy invite code"}
+                </button>
+              </>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-3 w-full">
+                <p className="m-0 text-sm text-muted">Complete organizer setup to generate a college invite code.</p>
+                <Link href="/onboarding" className="btn btn-quiet no-underline">Set up cohort</Link>
+              </div>
+            )}
+          </div>
+        </section>
+      ) : (
+        <section className="sheet" aria-labelledby="join-cohort-h">
+          <div className="sheet-head">
+            <h2 id="join-cohort-h">Join E-Cell Cohort</h2>
+            <span className="sheet-note">
+              {cohort ? `Joined: ${cohort.collegeName}` : "Optional college cohort"}
+            </span>
+          </div>
+          <div className="p-4">
+            {user ? (
+              <form onSubmit={(e) => void handleJoinCohort(e)} className="flex flex-wrap items-end gap-3">
+                <div className="min-w-[200px] flex-1">
+                  <label htmlFor="ecell-invite" className="mb-1 block text-sm font-medium">
+                    College invite code
+                  </label>
+                  <input
+                    id="ecell-invite"
+                    className="field num uppercase"
+                    value={inviteInput}
+                    maxLength={6}
+                    placeholder="e.g. IITB26"
+                    onChange={(e) => setInviteInput(e.target.value.toUpperCase())}
+                  />
+                </div>
+                <button type="submit" className="btn" disabled={joinBusy}>
+                  {joinBusy ? "Joining..." : cohort ? "Switch Cohort" : "Join Cohort"}
+                </button>
+              </form>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="m-0 text-sm text-muted">
+                  Sign in to link your ventures to your college E-Cell cohort using an invite code.
+                </p>
+                <Link href="/login" className="btn btn-quiet no-underline">
+                  Sign in to join
+                </Link>
+              </div>
+            )}
+            {joinError && (
+              <p className="mt-2 mb-0 text-sm font-medium text-red" role="alert">
+                {joinError}
+              </p>
+            )}
+            {joinSuccess && (
+              <p className="mt-2 mb-0 text-sm font-medium text-safe" role="status">
+                {joinSuccess}
+              </p>
+            )}
+          </div>
+        </section>
+      )}
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <section className="sheet min-w-0" aria-labelledby="bm-h">
@@ -67,7 +226,7 @@ export function ECellDashboard({ readiness }: { readiness: ReadinessBreakdown })
             {[
               ["India", GUESSS_INDIA_2025_STATS.firstSaleIndiaPct, "#B45309"],
               ["Global", GUESSS_INDIA_2025_STATS.firstSaleGlobalPct, "#1D4ED8"],
-              ["Synthetic sample cohort", cohortConv, "#047857"],
+              [isOrganizer ? "Your E-Cell cohort" : "Synthetic sample cohort", cohortConv, "#047857"],
             ].map(([label, v, c]) => (
               <div key={label as string}>
                 <div className="mb-1 flex justify-between text-sm">
@@ -96,7 +255,7 @@ export function ECellDashboard({ readiness }: { readiness: ReadinessBreakdown })
 
         <section className="sheet min-w-0" aria-labelledby="fn-h">
           <div className="sheet-head">
-            <h2 id="fn-h">Sample cohort funnel</h2>
+            <h2 id="fn-h">{isOrganizer ? "Joined cohort funnel" : "Sample cohort funnel"}</h2>
             <span className="sheet-note"><span className="num">{total}</span> ventures</span>
           </div>
           <ol className="m-0 list-none space-y-3 p-4">
@@ -106,10 +265,17 @@ export function ECellDashboard({ readiness }: { readiness: ReadinessBreakdown })
                   <span className="font-medium">{f.label}</span>
                   <span className="num font-semibold">
                     {f.n}
-                    {k > 0 && <span className="font-normal text-muted"> ({pct((f.n / funnel[k - 1].n) * 100)} of previous)</span>}
+                    {k > 0 && funnel[k - 1].n > 0 && (
+                      <span className="font-normal text-muted"> ({pct((f.n / funnel[k - 1].n) * 100)} of previous)</span>
+                    )}
                   </span>
                 </div>
-                <div className="bar-track"><div className="bar-fill" style={{ width: `${(f.n / total) * 100}%`, background: "#1D4ED8" }} /></div>
+                <div className="bar-track">
+                  <div
+                    className="bar-fill"
+                    style={{ width: `${total > 0 ? (f.n / total) * 100 : 0}%`, background: "#1D4ED8" }}
+                  />
+                </div>
               </li>
             ))}
           </ol>
@@ -118,10 +284,16 @@ export function ECellDashboard({ readiness }: { readiness: ReadinessBreakdown })
 
       <section className="sheet min-w-0" aria-labelledby="tb-h">
         <div className="sheet-head">
-          <h2 id="tb-h">Simulation cohorts</h2>
-          <span className="sheet-note">Synthetic sample, <span className="num">{rows.length}</span> of <span className="num">{total}</span> shown</span>
+          <h2 id="tb-h">{isOrganizer ? "Joined student ventures" : "Simulation cohorts"}</h2>
+          <span className="sheet-note">
+            {isOrganizer ? "Live cohort" : "Synthetic sample"}, <span className="num">{rows.length}</span> of <span className="num">{total}</span> shown
+          </span>
         </div>
-        <p className="m-0 px-4 pt-3 text-sm text-muted">{SYNTHETIC_COHORT_DISCLAIMER}</p>
+        {!isOrganizer && (
+          <p className="m-0 px-4 pt-3 text-sm text-muted">
+            Illustrative post-simulation cohort sample (compared against GUESSS India 2025 10% baseline)
+          </p>
+        )}
         <div className="grid grid-cols-2 gap-3 p-4 sm:max-w-md">
           <div>
             <label htmlFor="f-stage" className="mb-1 block text-sm font-medium">Stage</label>
@@ -148,7 +320,15 @@ export function ECellDashboard({ readiness }: { readiness: ReadinessBreakdown })
               </tr>
             </thead>
             <tbody>
-              {rows.length === 0 && <tr><td colSpan={6} className="text-muted">No ventures match these filters.</td></tr>}
+              {rows.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="text-muted">
+                    {isOrganizer
+                      ? `No student ventures have joined${cohort ? ` with code ${cohort.inviteCode}` : ""} yet.`
+                      : "No ventures match these filters."}
+                  </td>
+                </tr>
+              )}
               {rows.map((c) => (
                 <tr key={c.id}>
                   <th scope="row" className="font-medium">{c.ventureName}</th>

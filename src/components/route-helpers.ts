@@ -1,4 +1,4 @@
-import type { SalesChannel, SpendLogEntry, VentureInput } from "@/types/contracts";
+import type { BusinessModelType, SalesChannel, SpendLogEntry, VentureInput } from "@/types/contracts";
 
 export const CHANNEL_OPTIONS: { value: SalesChannel; label: string }[] = [
   { value: "direct_upi", label: "Direct UPI" },
@@ -8,9 +8,57 @@ export const CHANNEL_OPTIONS: { value: SalesChannel; label: string }[] = [
   { value: "campus_offline", label: "Campus offline" },
 ];
 
+export const MODEL_OPTIONS: { value: BusinessModelType; label: string }[] = [
+  { value: "d2c_apparel", label: "D2C Apparel" },
+  { value: "cloud_kitchen", label: "Cloud Kitchen" },
+  { value: "campus_saas", label: "Campus Micro-SaaS" },
+  { value: "social_thrift", label: "Social Thrift" },
+  { value: "custom", label: "Custom Venture" },
+];
+
+export interface VentureListItem {
+  id: string;
+  label: string;
+  tagline: string;
+  input: VentureInput;
+  isCustom?: boolean;
+}
+
 export const SPEND_CATEGORIES = ["Ads", "Materials", "Packaging", "Tools", "Shipping", "Other"] as const;
 export const REVENUE_CATEGORIES = ["Sales", "Pre-orders", "Other"] as const;
 export const PLAN_DAYS = 30;
+
+export function buildVentureFromQuickForm(fields: {
+  name: string;
+  model: BusinessModelType;
+  channel: SalesChannel;
+  sellingPriceINR: number;
+  rawMaterialCostINR: number;
+  startingCapitalINR: number;
+}): VentureInput {
+  const isSaas = fields.model === "campus_saas";
+  const isKitchen = fields.model === "cloud_kitchen";
+  const isOffline = fields.channel === "campus_offline" || fields.channel === "direct_upi";
+
+  return {
+    name: fields.name.trim(),
+    model: fields.model,
+    channel: fields.channel,
+    sellingPriceINR: fields.sellingPriceINR,
+    rawMaterialCostINR: fields.rawMaterialCostINR,
+    packagingCostINR: isSaas ? 0 : isKitchen ? 14 : 25,
+    monthlyFixedCostINR: isSaas ? 2000 : isKitchen ? 6000 : 4000,
+    marketingSpendMonthlyINR: isSaas ? 3000 : 6000,
+    expectedMonthlyUnits: isSaas ? 120 : isKitchen ? 200 : 80,
+    codSharePct: isSaas || isOffline ? 0 : isKitchen ? 20 : 45,
+    returnRtoPct: isSaas ? 0 : fields.model === "d2c_apparel" ? 28 : isKitchen ? 5 : 24,
+    wastagePct: isSaas ? 0 : isKitchen ? 8 : 4,
+    founderHoursMonthly: 60,
+    founderHourlyRateINR: 150,
+    gstRegistered: false,
+    startingCapitalINR: fields.startingCapitalINR,
+  };
+}
 
 export function plannedMonthlySpend(i: VentureInput): number {
   return Math.max(1000, i.marketingSpendMonthlyINR + i.monthlyFixedCostINR);

@@ -26,10 +26,10 @@ const SHORT: Record<string, string> = {
   outbound_shipping: "Forward shipping",
   pg_fee: "Payment gateway",
   marketplace_fee: "Amazon fees + GST",
-  tcs_tds_lockup: "TCS and TDS lockup",
-  rto_loss: "COD and RTO loss",
+  tcs_tds_lockup: "TCS + TDS lockup",
+  rto_loss: "COD & RTO loss",
   wastage: "Wastage",
-  cac: "Ad cost per unit",
+  cac: "Ad cost / unit",
   fixed_overhead: "Fixed cost share",
   founder_opportunity: "Founder time",
 };
@@ -41,9 +41,13 @@ function buildRows(r: SimulationResult, price: number): Row[] {
     rows.push({ label, range: [Math.min(run, run - cost), Math.max(run, run - cost)], amount: -cost, kind });
     run -= cost;
   };
-  r.breakdown.filter((b) => b.category === "obvious" && b.perUnitINR > 0).forEach((b) => step(SHORT[b.key] ?? b.label, b.perUnitINR, "obvious"));
+  r.breakdown
+    .filter((b) => b.category === "obvious" && b.perUnitINR > 0)
+    .forEach((b) => step(SHORT[b.key] ?? b.label, b.perUnitINR, "obvious"));
   rows.push({ label: "Naive margin", range: [Math.min(0, run), Math.max(0, run)], amount: run, kind: "naive" });
-  r.breakdown.filter((b) => b.category === "quiet" && b.perUnitINR > 0).forEach((b) => step(SHORT[b.key] ?? b.label, b.perUnitINR, "quiet"));
+  r.breakdown
+    .filter((b) => b.category === "quiet" && b.perUnitINR > 0)
+    .forEach((b) => step(SHORT[b.key] ?? b.label, b.perUnitINR, "quiet"));
   rows.push({
     label: "True margin",
     range: [Math.min(0, run), Math.max(0, run)],
@@ -53,18 +57,28 @@ function buildRows(r: SimulationResult, price: number): Row[] {
   return rows;
 }
 
-const LABEL_W = 176;
+const LABEL_W = 192;
 
 function Tick({ x, y, payload, rows }: { x?: number; y?: number; payload?: { value: string }; rows: Row[] }) {
   const row = rows.find((r) => r.label === payload?.value);
   if (!row || x === undefined || y === undefined) return null;
   const bold = row.kind !== "obvious" && row.kind !== "quiet";
+  const leftX = Math.max(4, x - LABEL_W + 4);
   return (
     <g>
-      <text x={x - LABEL_W + 4} y={y} dy={4} fontSize={12} fontWeight={bold ? 700 : 400} fill="#0F172A" fontFamily="var(--font-body)">
-        {row.label.length > 19 ? `${row.label.slice(0, 18)}…` : row.label}
+      <text x={leftX} y={y} dy={4} fontSize={12} fontWeight={bold ? 700 : 400} fill="#0F172A" fontFamily="var(--font-body)">
+        {row.label}
       </text>
-      <text x={x - 4} y={y} dy={4} fontSize={12} textAnchor="end" fill={row.amount < 0 ? "#475569" : "#0F172A"} fontFamily="var(--font-num)" fontWeight={bold ? 700 : 400}>
+      <text
+        x={x - 6}
+        y={y}
+        dy={4}
+        fontSize={12}
+        textAnchor="end"
+        fill={row.amount < 0 ? "#475569" : "#0F172A"}
+        fontFamily="var(--font-num)"
+        fontWeight={bold ? 700 : 400}
+      >
         {inr(row.amount)}
       </text>
     </g>
@@ -86,10 +100,15 @@ export function QuietCostWaterfall({ result, price }: { result: SimulationResult
         </figcaption>
         <div style={{ height }}>
           <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 360, height }}>
-            <BarChart data={rows} layout="vertical" margin={{ top: 0, right: 12, bottom: 0, left: 0 }} barCategoryGap={5}>
+            <BarChart data={rows} layout="vertical" margin={{ top: 4, right: 14, bottom: 4, left: 8 }} barCategoryGap={5}>
               <XAxis type="number" hide domain={["dataMin", "dataMax"]} />
               <YAxis type="category" dataKey="label" width={LABEL_W} axisLine={false} tickLine={false} interval={0} tick={<Tick rows={rows} />} />
-              <Tooltip cursor={false} formatter={(_v, _n, p) => [inr((p.payload as Row).amount), (p.payload as Row).label]} separator=": " contentStyle={{ border: "1px solid #E2E6EE", borderRadius: 6, boxShadow: "none", fontSize: 13 }} />
+              <Tooltip
+                cursor={false}
+                formatter={(_v, _n, p) => [inr((p.payload as Row).amount), (p.payload as Row).label]}
+                separator=": "
+                contentStyle={{ border: "1px solid #E2E6EE", borderRadius: 6, boxShadow: "none", fontSize: 13 }}
+              />
               <Bar dataKey="range" isAnimationActive={false} radius={2}>
                 {rows.map((row) => (
                   <Cell key={row.label} fill={row.kind === "true" && row.amount < 0 ? "#BE123C" : COLOR[row.kind]} />

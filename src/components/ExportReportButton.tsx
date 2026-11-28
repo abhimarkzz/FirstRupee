@@ -1,0 +1,86 @@
+"use client";
+
+import { Download, Printer } from "lucide-react";
+import type { SimulationResult, VentureInput } from "@/types/contracts";
+
+function csvCell(value: string | number | boolean | null): string {
+  const raw = value === null ? "Unreachable" : String(value);
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+export function buildSimulationReportCsv(input: VentureInput, result: SimulationResult): string {
+  const lines: string[] = [];
+  const pushRow = (cells: Array<string | number | boolean | null>) => {
+    lines.push(cells.map(csvCell).join(","));
+  };
+
+  pushRow(["PehlaRupee Simulation Report"]);
+  pushRow(["Venture Name", input.name]);
+  pushRow(["Business Model", input.model]);
+  pushRow(["Sales Channel", input.channel]);
+  pushRow(["Selling Price (INR)", input.sellingPriceINR]);
+  pushRow(["Expected Monthly Units", input.expectedMonthlyUnits]);
+  pushRow(["Starting Capital (INR)", input.startingCapitalINR]);
+  pushRow(["Naive Margin / Unit (INR)", result.naiveMarginPerUnitINR]);
+  pushRow(["True Margin / Unit (INR)", result.trueMarginPerUnitINR]);
+  pushRow(["True Margin (%)", result.trueMarginPct]);
+  pushRow(["Total Hidden Cost / Unit (INR)", result.totalHiddenCostPerUnitINR]);
+  pushRow(["Break-Even Units / Month", result.breakEvenUnits]);
+  pushRow(["Monte Carlo Profit Probability (%)", result.monteCarlo.profitProbabilityPct]);
+  pushRow(["Median Monthly Profit (INR)", result.monteCarlo.medianMonthlyProfitINR]);
+  pushRow(["Readiness Score", `${result.readiness.totalScore}/100 (${result.readiness.grade})`]);
+  pushRow(["Price Cliff Triggered", result.priceCliff.triggered ? `Yes (Suggested INR ${result.priceCliff.suggestedPriceINR})` : "No"]);
+  lines.push("");
+
+  pushRow(["Unit Cost Breakdown"]);
+  pushRow(["Category", "Item", "Per Unit (INR)", "% of Price", "Source Note"]);
+  for (const item of result.breakdown) {
+    pushRow([item.category, item.label, item.perUnitINR, item.pctOfPrice, item.sourceNote]);
+  }
+  lines.push("");
+
+  pushRow(["Fragility Sensitivity (±25%)"]);
+  pushRow(["Factor", "Downside Profit/Unit (INR)", "Upside Profit/Unit (INR)", "Swing (INR)", "Severity"]);
+  for (const f of result.fragility) {
+    pushRow([f.label, f.downsideProfitPerUnitINR, f.upsideProfitPerUnitINR, f.swingINR, f.severity]);
+  }
+
+  return lines.join("\r\n");
+}
+
+export function ExportReportButton({ input, result }: { input: VentureInput; result: SimulationResult }) {
+  function handleCsvDownload() {
+    const csv = buildSimulationReportCsv(input, result);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const slug =
+      input.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "") || "venture";
+
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `pehlarupee-${slug}-report.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  function handlePrint() {
+    window.print();
+  }
+
+  return (
+    <div className="no-print flex flex-wrap items-center gap-2">
+      <button type="button" className="btn btn-quiet" onClick={handleCsvDownload}>
+        <Download size={16} aria-hidden="true" /> Export CSV
+      </button>
+      <button type="button" className="btn btn-quiet" onClick={handlePrint}>
+        <Printer size={16} aria-hidden="true" /> Print PDF
+      </button>
+    </div>
+  );
+}

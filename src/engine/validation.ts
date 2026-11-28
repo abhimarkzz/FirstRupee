@@ -169,3 +169,194 @@ export function sanitizeUntrustedText(raw: string): string {
     .trim()
     .slice(0, 400);
 }
+
+function splitCsvLine(line: string): string[] {
+  const cells: string[] = [];
+  let current = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === "," && !inQuotes) {
+      cells.push(current.trim());
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+export type CsvImportResult =
+  | { ok: true; entries: Omit<SpendLogEntry, "id">[] }
+  | { ok: false; error: string };
+
+/**
+ * Strictly parses and Zod-validates CSV rows formatted as:
+ * day,category,type,amountINR,note
+ */
+export function parseSpendLogCsv(csvText: string): CsvImportResult {
+  const rawLines = csvText
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+
+  if (rawLines.length === 0) {
+    return { ok: false, error: "CSV file is empty." };
+  }
+
+  let startIdx = 0;
+  const firstCols = splitCsvLine(rawLines[0]).map((c) => c.toLowerCase());
+  if (
+    firstCols.length >= 4 &&
+    firstCols[0] === "day" &&
+    firstCols[1] === "category" &&
+    firstCols[2] === "type"
+  ) {
+    startIdx = 1;
+  }
+
+  const dataLines = rawLines.slice(startIdx);
+  if (dataLines.length === 0) {
+    return { ok: false, error: "CSV contains header only and no data rows." };
+  }
+  if (dataLines.length > 200) {
+    return { ok: false, error: "CSV exceeds maximum of 200 rows per import." };
+  }
+
+  const entries: Omit<SpendLogEntry, "id">[] = [];
+  for (let i = 0; i < dataLines.length; i++) {
+    const rowNum = startIdx + i + 1;
+    const cols = splitCsvLine(dataLines[i]);
+    if (cols.length < 4 || cols.length > 5) {
+      return {
+        ok: false,
+        error: `Row ${rowNum}: expected 4 or 5 columns (day,category,type,amountINR,note), got ${cols.length}.`,
+      };
+    }
+
+    const [dayRaw, catRaw, typeRaw, amtRaw, noteRaw = ""] = cols;
+    const dayNum = Number(dayRaw);
+    const amountNum = Number(amtRaw);
+    const normalizedType = typeRaw.toLowerCase();
+
+    const candidate = {
+      id: `csv-${rowNum}`,
+      day: dayNum,
+      category: sanitizeUntrustedText(catRaw),
+      type: normalizedType,
+      amountINR: amountNum,
+      note: sanitizeUntrustedText(noteRaw),
+    };
+
+    const parsed = spendLogEntrySchema.safeParse(candidate);
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      const field = issue?.path.join(".") || "row";
+      return {
+        ok: false,
+        error: `Row ${rowNum} (${field}): ${issue?.message ?? "invalid value"}.`,
+      };
+    }
+
+    if (parsed.data.amountINR <= 0) {
+      return {
+        ok: false,
+        error: `Row ${rowNum} (amountINR): must be greater than 0.`,
+      };
+    }
+
+    entries.push({
+      day: parsed.data.day,
+      category: parsed.data.category,
+      type: parsed.data.type,
+      amountINR: parsed.data.amountINR,
+      note: parsed.data.note,
+    });
+  }
+
+  return { ok: true, entries };
+}
+
+export const loginPayloadSchema = z.object({
+  email: z.string().trim().email("Enter a valid email address.").max(200),
+  password: z.string().min(8, "Password must be at least 8 characters.").max(128),
+});
+
+export const signupPayloadSchema = loginPayloadSchema.extend({
+  fullName: z.string().trim().min(1, "Enter your name.").max(120),
+});
+
+export const onboardingPayloadSchema = z.discriminatedUnion("role", [
+  z.object({
+    role: z.literal("student"),
+    founderStage: z.enum(["have_startup", "building_idea", "exploring"]),
+    inviteCode: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .refine((v) => v === "" || /^[A-Z0-9]{6}$/.test(v), {
+        message: "Invite code must be 6 letters/digits.",
+      })
+      .optional(),
+  }),
+  z.object({
+    role: z.literal("organizer"),
+    collegeName: z
+      .string()
+      .trim()
+      .min(2, "Enter your college or E-Cell name.")
+      .max(120),
+  }),
+]);
+
+export type OnboardingPayload = z.infer<typeof onboardingPayloadSchema>;
+
+export const joinCohortSchema = z.object({
+  inviteCode: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z0-9]{6}$/, "Invite code must be 6 letters or digits."),
+});
+
+export const ALLOWED_PROOF_MIME_TYPES = [
+  "image/png",
+  "image/jpeg",
+  "application/pdf",
+] as const;
+
+export const MAX_PROOF_BYTES = 3 * 1024 * 1024;
+
+export function validateProofFileMeta(file: {
+  type: string;
+  size: number;
+}): { ok: true } | { ok: false; error: string } {
+  if (
+    !ALLOWED_PROOF_MIME_TYPES.includes(
+      file.type as (typeof ALLOWED_PROOF_MIME_TYPES)[number]
+    )
+  ) {
+    return {
+      ok: false,
+      error: "Only PNG, JPEG, or PDF files are allowed for milestone proofs.",
+    };
+  }
+  if (!Number.isFinite(file.size) || file.size <= 0) {
+    return { ok: false, error: "Selected file is empty." };
+  }
+  if (file.size > MAX_PROOF_BYTES) {
+    return { ok: false, error: "Proof file must be 3 MB or smaller." };
+  }
+  return { ok: true };
+}

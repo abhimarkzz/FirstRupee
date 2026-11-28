@@ -1,91 +1,274 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { SpendLogEntry, VentureInput } from "@/types/contracts";
+import type { ECellCohortRow, SpendLogEntry, VentureInput } from "@/types/contracts";
 import { VENTURE_PRESETS } from "@/data/benchmarks-2026";
 import { runSimulation } from "@/engine/simulator";
 import { generateFirstSaleRoadmap } from "@/engine/drift";
+import {
+  KEY_CUSTOM_VENTURES,
+  KEY_MILESTONES,
+  KEY_MILESTONE_PROOFS,
+  KEY_SPEND_LOG,
+  clearLocalStorage,
+  createCloudVenture,
+  deleteCloudVenture,
+  insertCloudSpendLogs,
+  loadWorkspace,
+  resetCloudSpendLogs,
+  saveMilestoneProof,
+  signOutUser,
+  syncCloudVenture,
+  writeLocalStorage,
+  type CohortSummary,
+  type MilestoneProofRecord,
+  type UserProfileSummary,
+} from "@/lib/persistence";
 import { WorkbenchHeader, type TabId } from "./WorkbenchHeader";
 import { SimulatorWorkbench } from "./SimulatorWorkbench";
 import { FirstSaleRoute } from "./FirstSaleRoute";
 import { ECellDashboard } from "./ECellDashboard";
 import { MentorRail } from "./MentorRail";
-import { currentDay, plannedMonthlySpend, seedLog } from "./route-helpers";
+import { currentDay, plannedMonthlySpend, seedLog, type VentureListItem } from "./route-helpers";
 
-const KEY_MS = "pehlarupee.milestones.v2";
-const KEY_LOG = "pehlarupee.log.v2";
 const DEMO_PRESET_ID = "campus_apparel_d2c";
-
-function read<T>(key: string): T | null {
-  try {
-    const raw = window.localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : null;
-  } catch {
-    return null;
-  }
-}
-function write(key: string, v: unknown) {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(v));
-  } catch {
-    /* storage unavailable */
-  }
-}
-function clearStore() {
-  try {
-    window.localStorage.removeItem(KEY_MS);
-    window.localStorage.removeItem(KEY_LOG);
-  } catch {
-    /* storage unavailable */
-  }
-}
-
 const DEMO = VENTURE_PRESETS.find((p) => p.id === DEMO_PRESET_ID) ?? VENTURE_PRESETS[0];
 
 export function AppShell() {
   const [presetId, setPresetId] = useState(DEMO.id);
   const [input, setInput] = useState<VentureInput>(DEMO.input);
+  const [customVentures, setCustomVentures] = useState<VentureListItem[]>([]);
   const [tab, setTab] = useState<TabId>("simulator");
-  const [doneIds, setDoneIds] = useState<string[]>([]);
+  const [proofs, setProofs] = useState<Record<string, MilestoneProofRecord>>({});
   const [log, setLog] = useState<SpendLogEntry[]>(() => seedLog(DEMO.input));
   const [demoMode, setDemoMode] = useState(false);
+
+  const [user, setUser] = useState<UserProfileSummary | null>(null);
+  const [activeVentureId, setActiveVentureId] = useState<string | null>(null);
+  const [cohort, setCohort] = useState<CohortSummary | null>(null);
+  const [organizerVentures, setOrganizerVentures] = useState<ECellCohortRow[]>([]);
+
   const loaded = useRef(false);
   const nextId = useRef(1);
 
   useEffect(() => {
-    const ms = read<string[]>(KEY_MS);
-    const lg = read<SpendLogEntry[]>(KEY_LOG);
-    queueMicrotask(() => {
-      if (ms) setDoneIds(ms);
-      if (lg) setLog(lg);
+    let alive = true;
+    const initialResult = runSimulation(DEMO.input, 0);
+    const initialLogs = seedLog(DEMO.input);
+
+    void loadWorkspace(DEMO.input, initialResult, initialLogs).then((ws) => {
+      if (!alive) return;
+      setUser(ws.user);
+      setActiveVentureId(ws.activeVentureId);
+      setCohort(ws.cohort);
+      setOrganizerVentures(ws.organizerVentures);
+
+      if (ws.customVentures.length > 0) {
+        setCustomVentures(ws.customVentures);
+      }
+      if (ws.mode === "cloud" && ws.activeInput) {
+        setInput(ws.activeInput);
+        if (ws.activeVentureId) {
+          setPresetId(ws.activeVentureId);
+        }
+      }
+      if (Object.keys(ws.proofs).length > 0) {
+        setProofs(ws.proofs);
+      }
+      if (ws.spendLogs && ws.spendLogs.length > 0) {
+        setLog(ws.spendLogs);
+      }
       loaded.current = true;
     });
+
+    return () => {
+      alive = false;
+    };
   }, []);
+
+  const doneIds = useMemo(
+    () =>
+      Object.entries(proofs)
+        .filter(([, p]) => p.completed)
+        .map(([id]) => id),
+    [proofs]
+  );
+
+  // Guest-mode localStorage persistence
   useEffect(() => {
-    if (loaded.current) write(KEY_MS, doneIds);
-  }, [doneIds]);
+    if (!loaded.current || user) return;
+    writeLocalStorage(KEY_MILESTONES, doneIds);
+    writeLocalStorage(KEY_MILESTONE_PROOFS, proofs);
+  }, [doneIds, proofs, user]);
+
   useEffect(() => {
-    if (loaded.current) write(KEY_LOG, log);
-  }, [log]);
+    if (!loaded.current || user) return;
+    writeLocalStorage(KEY_SPEND_LOG, log);
+  }, [log, user]);
+
+  useEffect(() => {
+    if (!loaded.current || user) return;
+    writeLocalStorage(KEY_CUSTOM_VENTURES, customVentures);
+  }, [customVentures, user]);
+
+  const ventures: VentureListItem[] = useMemo(
+    () => [
+      ...VENTURE_PRESETS.map((p) => ({ ...p, isCustom: false })),
+      ...customVentures,
+    ],
+    [customVentures]
+  );
 
   const roadmap = useMemo(() => generateFirstSaleRoadmap(input), [input]);
-  const completed = roadmap.filter((m) => doneIds.includes(m.id)).length;
+  const completed = roadmap.filter((m) => Boolean(proofs[m.id]?.completed)).length;
   const result = useMemo(() => runSimulation(input, completed), [input, completed]);
-  const milestones = roadmap.map((m) => ({ ...m, completed: doneIds.includes(m.id) }));
+  const milestones = roadmap.map((m) => ({
+    ...m,
+    completed: Boolean(proofs[m.id]?.completed),
+  }));
+
+  const firstSaleINR = useMemo(
+    () =>
+      log
+        .filter((l) => l.type === "revenue")
+        .reduce((s, l) => s + l.amountINR, 0),
+    [log]
+  );
+
+  // Cloud-mode debounced sync for active venture
+  useEffect(() => {
+    if (!loaded.current || !user || !activeVentureId) return;
+    const timer = setTimeout(() => {
+      void syncCloudVenture({
+        ventureId: activeVentureId,
+        input,
+        result,
+        completedCount: completed,
+        firstSaleINR,
+      });
+    }, 650);
+    return () => clearTimeout(timer);
+  }, [user, activeVentureId, input, result, completed, firstSaleINR]);
 
   function choosePreset(id: string) {
-    const p = VENTURE_PRESETS.find((x) => x.id === id);
+    const p = ventures.find((x) => x.id === id);
     if (!p) return;
     setPresetId(id);
     setInput({ ...p.input });
+    if (user && p.isCustom) {
+      setActiveVentureId(p.id);
+    }
+  }
+
+  function updateInput(patch: Partial<VentureInput>) {
+    setInput((prev) => {
+      const updated = { ...prev, ...patch };
+      setCustomVentures((list) =>
+        list.map((v) =>
+          v.id === presetId ? { ...v, label: updated.name, input: updated } : v
+        )
+      );
+      return updated;
+    });
+  }
+
+  function createCustomVenture(newInput: VentureInput) {
+    const localId = `custom-${Date.now()}-${nextId.current++}`;
+    const item: VentureListItem = {
+      id: localId,
+      label: newInput.name,
+      tagline: `₹${newInput.sellingPriceINR} · ${newInput.channel} · ₹${newInput.startingCapitalINR.toLocaleString("en-IN")} capital`,
+      input: newInput,
+      isCustom: true,
+    };
+    setCustomVentures((list) => [...list, item]);
+    setPresetId(localId);
+    setInput(newInput);
+
+    if (user) {
+      const newSim = runSimulation(newInput, 0);
+      void createCloudVenture({
+        input: newInput,
+        result: newSim,
+        cohortId: cohort?.id ?? null,
+      }).then((cloudId) => {
+        if (!cloudId) return;
+        setCustomVentures((list) =>
+          list.map((v) => (v.id === localId ? { ...v, id: cloudId } : v))
+        );
+        setPresetId(cloudId);
+        setActiveVentureId(cloudId);
+      });
+    }
+  }
+
+  function renameCustomVenture(id: string, newName: string) {
+    setCustomVentures((list) =>
+      list.map((v) =>
+        v.id === id ? { ...v, label: newName, input: { ...v.input, name: newName } } : v
+      )
+    );
+    if (presetId === id) {
+      setInput((prev) => ({ ...prev, name: newName }));
+    }
+  }
+
+  function deleteCustomVenture(id: string) {
+    setCustomVentures((list) => list.filter((v) => v.id !== id));
+    if (user) {
+      void deleteCloudVenture(id);
+    }
+    if (presetId === id) {
+      setPresetId(DEMO.id);
+      setInput({ ...DEMO.input });
+    }
+  }
+
+  function toggleMilestone(id: string) {
+    setProofs((prev) => {
+      const cur = prev[id] ?? { completed: false };
+      const nextCompleted = !cur.completed;
+      const updated = { ...cur, completed: nextCompleted };
+      if (user) {
+        void saveMilestoneProof({
+          ventureId: activeVentureId,
+          milestoneId: id,
+          completed: nextCompleted,
+          proofUrl: updated.proofUrl,
+          proofNote: updated.proofNote,
+        });
+      }
+      return { ...prev, [id]: updated };
+    });
+  }
+
+  function handleSaveProof(milestoneId: string, patch: Partial<MilestoneProofRecord>) {
+    setProofs((prev) => {
+      const cur = prev[milestoneId] ?? { completed: false };
+      const updated = { ...cur, ...patch };
+      if (user) {
+        void saveMilestoneProof({
+          ventureId: activeVentureId,
+          milestoneId,
+          completed: updated.completed,
+          proofUrl: updated.proofUrl,
+          proofNote: updated.proofNote,
+        });
+      }
+      return { ...prev, [milestoneId]: updated };
+    });
   }
 
   function resetAll() {
-    clearStore();
+    clearLocalStorage();
     setPresetId(DEMO.id);
     setInput({ ...DEMO.input });
-    setDoneIds([]);
-    setLog(seedLog(DEMO.input));
+    setProofs({});
+    const seeded = seedLog(DEMO.input);
+    setLog(seeded);
+    if (user && activeVentureId) {
+      void resetCloudSpendLogs(activeVentureId, seeded);
+    }
     setTab("simulator");
   }
 
@@ -99,7 +282,21 @@ export function AppShell() {
   }
 
   function addEntry(e: Omit<SpendLogEntry, "id">) {
-    setLog((l) => [...l, { ...e, id: `u${Date.now()}-${nextId.current++}` }]);
+    const tempId = `u${Date.now()}-${nextId.current++}`;
+    setLog((l) => [...l, { ...e, id: tempId }]);
+    if (user && activeVentureId) {
+      void insertCloudSpendLogs(activeVentureId, [e]);
+    }
+  }
+
+  function importEntries(entries: Omit<SpendLogEntry, "id">[]) {
+    setLog((l) => [
+      ...l,
+      ...entries.map((e) => ({ ...e, id: `csv-${Date.now()}-${nextId.current++}` })),
+    ]);
+    if (user && activeVentureId) {
+      void insertCloudSpendLogs(activeVentureId, entries);
+    }
   }
 
   function simulateOverspend() {
@@ -108,17 +305,36 @@ export function AppShell() {
     addEntry({ day, category: "Ads", amountINR: amount, type: "spend", note: "Simulated ad overspend" });
   }
 
+  function handleResetLog() {
+    const seeded = seedLog(input);
+    setLog(seeded);
+    if (user && activeVentureId) {
+      void resetCloudSpendLogs(activeVentureId, seeded);
+    }
+  }
+
+  async function handleSignOut() {
+    await signOutUser();
+    setUser(null);
+    setActiveVentureId(null);
+    setCohort(null);
+    setOrganizerVentures([]);
+  }
+
   return (
     <div className="min-h-screen">
       <WorkbenchHeader
         tab={tab}
         onTab={setTab}
+        ventures={ventures}
         presetId={presetId}
         onPreset={choosePreset}
         readiness={result.readiness}
         demoMode={demoMode}
         onToggleDemo={toggleDemo}
         onReset={resetAll}
+        user={user}
+        onSignOut={() => void handleSignOut()}
       />
       <div className="mx-auto flex w-full max-w-[1440px] flex-col items-start gap-5 px-4 py-5 sm:px-6 xl:flex-row">
         <main id="panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="min-h-[70vh] w-full min-w-0 flex-1">
@@ -126,24 +342,40 @@ export function AppShell() {
             <SimulatorWorkbench
               input={input}
               result={result}
+              ventures={ventures}
               presetId={presetId}
               onPreset={choosePreset}
-              onChange={(patch) => setInput((prev) => ({ ...prev, ...patch }))}
+              onChange={updateInput}
+              onCreateVenture={createCustomVenture}
+              onRenameVenture={renameCustomVenture}
+              onDeleteVenture={deleteCustomVenture}
             />
           )}
           {tab === "route" && (
             <FirstSaleRoute
               input={input}
+              ventureId={activeVentureId}
               milestones={milestones}
-              onToggle={(id) => setDoneIds((d) => (d.includes(id) ? d.filter((x) => x !== id) : [...d, id]))}
+              proofs={proofs}
+              onToggle={toggleMilestone}
+              onSaveProof={handleSaveProof}
               log={log}
               onAdd={addEntry}
+              onImport={importEntries}
               onSimulateOverspend={simulateOverspend}
-              onResetLog={() => setLog(seedLog(input))}
+              onResetLog={handleResetLog}
               readinessScore={result.readiness.totalScore}
             />
           )}
-          {tab === "cohort" && <ECellDashboard readiness={result.readiness} />}
+          {tab === "cohort" && (
+            <ECellDashboard
+              readiness={result.readiness}
+              user={user}
+              cohort={cohort}
+              organizerVentures={organizerVentures}
+              onCohortJoined={(c) => setCohort(c)}
+            />
+          )}
         </main>
         <MentorRail input={input} result={result} />
       </div>

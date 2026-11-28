@@ -88,6 +88,13 @@ export function generateFirstSaleRoadmap(input: VentureInput): MilestoneItem[] {
   const price = Math.max(0, Math.round(Number.isFinite(input.sellingPriceINR) ? input.sellingPriceINR : 0));
   const ventureName = input.name.trim() || "your venture";
   const isDigital = input.model === "campus_saas";
+  const isDirectUpi = input.channel === "direct_upi";
+  const isCampusOffline = input.channel === "campus_offline";
+  const usesCourierShipping =
+    !isDigital &&
+    !isDirectUpi &&
+    !isCampusOffline;
+
   const channelLabel =
     input.channel === "amazon_in"
       ? "Amazon.in / direct UPI pre-test"
@@ -95,9 +102,83 @@ export function generateFirstSaleRoadmap(input: VentureInput): MilestoneItem[] {
         ? "D2C landing page + UPI checkout"
         : input.channel === "instagram_dm"
           ? "Instagram DM + UPI QR"
-          : input.channel === "campus_offline"
+          : isCampusOffline
             ? "Campus stall / hostel table"
             : "Direct UPI QR + WhatsApp";
+
+  const week3Fulfillment: MilestoneItem = isDigital
+    ? {
+        id: "ms-w3-1",
+        week: 3,
+        title: "Onboard first 10 paid beta users & log API/infra cost",
+        proofRequired: "10 active user logs + actual per-user infra invoice",
+        targetCostINR: Math.round(Math.max(0, input.rawMaterialCostINR * 10)),
+        completed: false,
+      }
+    : isDirectUpi
+      ? {
+          id: "ms-w3-1",
+          week: 3,
+          title: "Fulfill first 5 direct UPI orders & track local handoff cost",
+          proofRequired: "5 UPI transaction IDs + actual packaging and handoff receipts",
+          targetCostINR: Math.round(Math.max(0, (input.rawMaterialCostINR + input.packagingCostINR) * 5)),
+          completed: false,
+        }
+      : isCampusOffline
+        ? {
+            id: "ms-w3-1",
+            week: 3,
+            title: "Run 1 campus pop-up table & fulfill first 5 spot sales",
+            proofRequired: "5 spot payment receipts + actual stall and packaging cost log",
+            targetCostINR: Math.round(Math.max(0, (input.rawMaterialCostINR + input.packagingCostINR) * 5)),
+            completed: false,
+          }
+        : {
+            id: "ms-w3-1",
+            week: 3,
+            title: "Fulfill first 5 orders & measure real packaging/shipping cost",
+            proofRequired: "5 delivery confirmations + actual courier/packaging receipts",
+            targetCostINR: Math.round(Math.max(0, (input.rawMaterialCostINR + input.packagingCostINR) * 5)),
+            completed: false,
+          };
+
+  const week3Audit: MilestoneItem = isDigital
+    ? {
+        id: "ms-w3-2",
+        week: 3,
+        title: "Audit trial-to-paid UPI conversion & Day-7 retention",
+        proofRequired: "Conversion log showing >= 20% trial-to-paid and weekly active usage",
+        targetCostINR: 0,
+        completed: false,
+      }
+    : isDirectUpi
+      ? {
+          id: "ms-w3-2",
+          week: 3,
+          title: "Audit repeat WhatsApp orders & instant UPI settlement",
+          proofRequired: "Order log showing 100% UPI QR settlement and zero unpaid holds",
+          targetCostINR: 0,
+          completed: false,
+        }
+      : isCampusOffline
+        ? {
+            id: "ms-w3-2",
+            week: 3,
+            title: "Audit booth footfall-to-buyer conversion & leftover stock",
+            proofRequired: "Tally sheet of visitors vs buyers plus unsold/spoilage count",
+            targetCostINR: 0,
+            completed: false,
+          }
+        : {
+            id: "ms-w3-2",
+            week: 3,
+            title: usesCourierShipping
+              ? "Audit COD vs Prepaid UPI conversion & RTO friction"
+              : "Audit prepaid conversion & fulfillment friction",
+            proofRequired: "Conversion log showing prepaid share >= 60% on initial batch",
+            targetCostINR: 0,
+            completed: false,
+          };
 
   return [
     {
@@ -136,26 +217,8 @@ export function generateFirstSaleRoadmap(input: VentureInput): MilestoneItem[] {
       targetCostINR: 0,
       completed: false,
     },
-    {
-      id: "ms-w3-1",
-      week: 3,
-      title: isDigital
-        ? "Onboard first 10 paid beta users & log API cost"
-        : "Fulfill first 5 orders & measure real packaging/shipping cost",
-      proofRequired: isDigital
-        ? "10 active user logs + actual per-user infra invoice"
-        : "5 delivery confirmations + actual courier/packaging receipts",
-      targetCostINR: Math.round(Math.max(0, (input.rawMaterialCostINR + input.packagingCostINR) * 5)),
-      completed: false,
-    },
-    {
-      id: "ms-w3-2",
-      week: 3,
-      title: "Audit COD vs Prepaid UPI conversion & RTO friction",
-      proofRequired: "Conversion log showing prepaid share >= 60% on initial batch",
-      targetCostINR: 0,
-      completed: false,
-    },
+    week3Fulfillment,
+    week3Audit,
     {
       id: "ms-w4-1",
       week: 4,
@@ -168,7 +231,7 @@ export function generateFirstSaleRoadmap(input: VentureInput): MilestoneItem[] {
       id: "ms-w4-2",
       week: 4,
       title: "Close Month-1 ledger & verify positive unit contribution",
-      proofRequired: "Reconciled SpendLog ledger proving realized unit margin > ₹0",
+      proofRequired: "Reconciled Spend log ledger proving realized unit margin > ₹0",
       targetCostINR: 0,
       completed: false,
     },

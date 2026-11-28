@@ -589,3 +589,34 @@ h3 {
 .modal[open] { display: flex; flex-direction: column; }
 .modal::backdrop { background: rgba(15, 23, 42, 0.35); }
 .btn:disabled, .preset-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.print-only { display: none; }
+
+@media print {
+  body {
+    background: #ffffff;
+    color: #0f172a;
+    font-size: 12pt;
+  }
+  .app-header,
+  .no-print,
+  aside[aria-label="Venture inputs"],
+  aside[aria-label="Socratic Mentor"],
+  .drawer-scrim,
+  .drawer,
+  .modal {
+    display: none !important;
+  }
+  .print-only {
+    display: block;
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #cbd5e1;
+  }
+  .sheet,
+  .kpi-grid,
+  .callout {
+    border-color: #cbd5e1;
+    break-inside: avoid;
+  }
+}

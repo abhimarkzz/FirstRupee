@@ -4,9 +4,15 @@ import { BENCHMARK_SOURCES, VENTURE_PRESETS } from "../src/data/benchmarks-2026"
 import { runSimulation } from "../src/engine/simulator";
 import { computeDrift, generateFirstSaleRoadmap } from "../src/engine/drift";
 import {
+  joinCohortSchema,
+  loginPayloadSchema,
   mentorQuestionPayloadSchema,
+  onboardingPayloadSchema,
+  parseSpendLogCsv,
   sanitizeUntrustedText,
+  signupPayloadSchema,
   spendLogEntrySchema,
+  validateProofFileMeta,
   ventureInputSchema,
 } from "../src/engine/validation";
 import {
@@ -17,6 +23,9 @@ import {
 import { POST as simulatePost } from "../src/app/api/simulate/route";
 import { GET as benchmarksGet } from "../src/app/api/benchmarks/route";
 import { POST as mentorPost } from "../src/app/api/mentor/route";
+import { GET as cohortGet } from "../src/app/api/cohort/route";
+import { proxy } from "../src/proxy";
+import { NextRequest } from "next/server";
 
 describe("PehlaRupee 2026 Simulation Engine", () => {
   const campusApparelPreset = VENTURE_PRESETS.find(
@@ -102,6 +111,46 @@ describe("PehlaRupee 2026 Simulation Engine", () => {
     const roadmap = generateFirstSaleRoadmap(campusApparelPreset!.input);
     expect(roadmap).toHaveLength(8);
     expect(new Set(roadmap.map((m) => m.week))).toEqual(new Set([1, 2, 3, 4]));
+    expect(roadmap[7].proofRequired).toContain("Spend log");
+
+    // Channel-aware roadmap: direct_upi, campus_saas, and campus_offline must NOT include COD/RTO tasks
+    for (const ch of ["direct_upi", "campus_offline"] as const) {
+      const chRoadmap = generateFirstSaleRoadmap({
+        ...campusApparelPreset!.input,
+        channel: ch,
+      });
+      const combined = chRoadmap.map((m) => `${m.title} ${m.proofRequired}`).join(" ");
+      expect(combined).not.toMatch(/\bCOD\b|\bRTO\b|courier/i);
+    }
+    const saasRoadmap = generateFirstSaleRoadmap(
+      VENTURE_PRESETS.find((p) => p.id === "college_notes_saas")!.input
+    );
+    const saasCombined = saasRoadmap.map((m) => `${m.title} ${m.proofRequired}`).join(" ");
+    expect(saasCombined).not.toMatch(/\bCOD\b|\bRTO\b|courier/i);
+  });
+
+  it("(c2) CSV spend log parser validates rows strictly with Zod and rejects malformed rows", () => {
+    const validCsv = [
+      "day,category,type,amountINR,note",
+      '2,Ads,spend,1200,"Hostel posters, phase 1"',
+      "4,Sales,revenue,999,First non-friend order",
+    ].join("\n");
+    const okRes = parseSpendLogCsv(validCsv);
+    expect(okRes.ok).toBe(true);
+    if (okRes.ok) {
+      expect(okRes.entries).toHaveLength(2);
+      expect(okRes.entries[0].note).toBe("Hostel posters, phase 1");
+      expect(okRes.entries[1].type).toBe("revenue");
+    }
+
+    const badType = parseSpendLogCsv("day,category,type,amountINR,note\n3,Ads,bonus,500,oops");
+    expect(badType.ok).toBe(false);
+
+    const negAmt = parseSpendLogCsv("3,Ads,spend,-200,oops");
+    expect(negAmt.ok).toBe(false);
+
+    const nanDay = parseSpendLogCsv("abc,Ads,spend,200,oops");
+    expect(nanDay.ok).toBe(false);
   });
 
   it("(d) Zero NaN/Infinity on edge inputs (0 units, 0 price) and runs <50ms", () => {
@@ -311,5 +360,77 @@ describe("PehlaRupee Validation, Hardened APIs & Offline Mentor", () => {
         process.env.GEMINI_API_KEY = prevKey;
       }
     }
+  });
+
+  it("(i) Auth & onboarding Zod schemas validate strictly and proxy bypasses cleanly when Supabase env is absent", async () => {
+    expect(
+      loginPayloadSchema.safeParse({
+        email: "founder@nit.ac.in",
+        password: "strongpassword1",
+      }).success
+    ).toBe(true);
+    expect(
+      signupPayloadSchema.safeParse({
+        fullName: "Aarav",
+        email: "bad-email",
+        password: "short",
+      }).success
+    ).toBe(false);
+
+    expect(
+      onboardingPayloadSchema.safeParse({
+        role: "student",
+        founderStage: "building_idea",
+        inviteCode: "iitb26",
+      }).success
+    ).toBe(true);
+    expect(
+      onboardingPayloadSchema.safeParse({
+        role: "student",
+        founderStage: "building_idea",
+        inviteCode: "bad!",
+      }).success
+    ).toBe(false);
+    expect(
+      onboardingPayloadSchema.safeParse({
+        role: "organizer",
+        collegeName: "E-Cell IIT Bombay",
+      }).success
+    ).toBe(true);
+
+    const prevUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const prevKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    try {
+      const req = new NextRequest("http://localhost:3000/");
+      const res = await proxy(req);
+      expect(res.status).toBe(200);
+
+      const cohortRes = await cohortGet();
+      expect(cohortRes.status).toBe(200);
+      expect(cohortRes.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      const cohortJson = await cohortRes.json();
+      expect(cohortJson.mode).toBe("guest");
+    } finally {
+      if (prevUrl !== undefined) process.env.NEXT_PUBLIC_SUPABASE_URL = prevUrl;
+      if (prevKey !== undefined) process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = prevKey;
+    }
+
+    expect(joinCohortSchema.safeParse({ inviteCode: "nit26a" }).success).toBe(true);
+    expect(joinCohortSchema.safeParse({ inviteCode: "ab" }).success).toBe(false);
+
+    expect(
+      validateProofFileMeta({ type: "image/png", size: 1024 * 500 }).ok
+    ).toBe(true);
+    expect(
+      validateProofFileMeta({ type: "application/pdf", size: 3 * 1024 * 1024 }).ok
+    ).toBe(true);
+    expect(
+      validateProofFileMeta({ type: "image/png", size: 3 * 1024 * 1024 + 1 }).ok
+    ).toBe(false);
+    expect(
+      validateProofFileMeta({ type: "text/html", size: 1024 }).ok
+    ).toBe(false);
   });
 });
