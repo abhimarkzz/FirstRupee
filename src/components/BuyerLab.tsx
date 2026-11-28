@@ -193,7 +193,7 @@ export function BuyerLab({ input, result, onGoToRoute }: Props) {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-2xl font-bold sm:text-3xl">First-Buyer Negotiation Lab</h1>
+        <h1 className="text-2xl font-bold sm:text-3xl">Buyer Pitch Practice</h1>
         <span className="num text-sm text-muted">
           Turn {Math.min(3, founderTurnCount + (isComplete ? 0 : 1))} of 3
         </span>
@@ -202,7 +202,7 @@ export function BuyerLab({ input, result, onGoToRoute }: Props) {
       <div className="callout" role="note">
         <MessageSquare size={18} className="shrink-0 text-cobalt" aria-hidden="true" />
         <p className="m-0 text-sm text-ink">
-          Sales Rehearsal Simulation — practice handling price &amp; trust objections before pitching 3 real buyers.
+          Practice replying to buyer doubts while seeing how discounts affect your real profit.
         </p>
       </div>
 
@@ -211,8 +211,8 @@ export function BuyerLab({ input, result, onGoToRoute }: Props) {
         <div className="flex min-w-0 flex-col gap-4">
           <section className="sheet" aria-labelledby="persona-h">
             <div className="sheet-head">
-              <h2 id="persona-h">Buyer persona</h2>
-              <span className="sheet-note">3 Indian archetypes</span>
+              <h2 id="persona-h">Choose a buyer</h2>
+              <span className="sheet-note">3 common Indian buyers</span>
             </div>
             <div role="radiogroup" aria-label="Buyer persona" className="space-y-2 p-4">
               {BUYER_PERSONAS.map((p) => (
@@ -226,7 +226,7 @@ export function BuyerLab({ input, result, onGoToRoute }: Props) {
                 >
                   <span className="block font-semibold text-ink">{p.name}</span>
                   <span className="mt-0.5 block text-xs text-muted">{p.budgetHint}</span>
-                  <span className="mt-1 block text-xs text-ink">Doubt: &ldquo;{p.mainDoubt}&rdquo;</span>
+                  <span className="mt-1 block text-xs text-ink">Main worry: &ldquo;{p.mainDoubt}&rdquo;</span>
                 </button>
               ))}
             </div>
@@ -234,8 +234,8 @@ export function BuyerLab({ input, result, onGoToRoute }: Props) {
 
           <section className="sheet" aria-labelledby="offer-h">
             <div className="sheet-head">
-              <h2 id="offer-h">Live offer controls</h2>
-              <span className="sheet-note">Concession simulator</span>
+              <h2 id="offer-h">Your offer</h2>
+              <span className="sheet-note">Test price &amp; perks live</span>
             </div>
             <div className="space-y-3 p-4">
               <div>
@@ -267,7 +267,7 @@ export function BuyerLab({ input, result, onGoToRoute }: Props) {
                     setOffer((prev) => ({ ...prev, freeShipping: !prev.freeShipping }))
                   }
                 >
-                  <span>Absorb free shipping (+₹70)</span>
+                  <span>Offer free delivery (+₹45 shipping)</span>
                   <span className="badge text-xs">{offer.freeShipping ? "ON" : "OFF"}</span>
                 </button>
 
@@ -299,22 +299,22 @@ export function BuyerLab({ input, result, onGoToRoute }: Props) {
                   className={underwater ? "text-red" : "text-safe"}
                   aria-hidden="true"
                 />
-                Live math guardrail
+                Live profit check
               </h2>
               <span className={`num text-xs font-bold ${underwater ? "text-red" : "text-safe"}`}>
-                {underwater ? "UNDERWATER" : "PROTECTED"}
+                {underwater ? "LOSING MONEY" : "PROFITABLE"}
               </span>
             </div>
             <div className="space-y-2 p-4">
               <dl className="m-0 grid grid-cols-2 gap-3">
                 <div>
-                  <dt className="text-xs text-muted">Base true margin</dt>
+                  <dt className="text-xs text-muted">Normal real profit</dt>
                   <dd className="num m-0 mt-0.5 text-lg font-bold text-ink">
                     {inr(result.trueMarginPerUnitINR)}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-muted">Margin after offer</dt>
+                  <dt className="text-xs text-muted">Profit with this offer</dt>
                   <dd
                     className={`num m-0 mt-0.5 text-xl font-bold ${
                       underwater ? "text-red" : "text-safe"
@@ -329,7 +329,7 @@ export function BuyerLab({ input, result, onGoToRoute }: Props) {
               </dl>
               {underwater && (
                 <p className="m-0 text-xs font-semibold text-red" role="alert">
-                  Margin underwater — you lose {inr(impact.trueMarginPerUnitINR)} per unit with this concession.
+                  This discount loses {inr(impact.trueMarginPerUnitINR)} on every order.
                 </p>
               )}
             </div>
@@ -456,7 +456,7 @@ export function BuyerLab({ input, result, onGoToRoute }: Props) {
           {scorecard && (
             <section className="sheet" aria-labelledby="sc-h">
               <div className="sheet-head">
-                <h2 id="sc-h">Negotiation scorecard</h2>
+                <h2 id="sc-h">Pitch scorecard</h2>
                 <span className="num text-sm font-bold text-cobalt">
                   Score: {scorecard.priceHeldScore}/100
                 </span>
@@ -470,7 +470,7 @@ export function BuyerLab({ input, result, onGoToRoute }: Props) {
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-xs text-muted">Margin protected</dt>
+                    <dt className="text-xs text-muted">Profit stayed positive</dt>
                     <dd
                       className={`m-0 mt-0.5 text-xl font-bold ${
                         scorecard.marginProtected ? "text-safe" : "text-red"
@@ -480,32 +480,32 @@ export function BuyerLab({ input, result, onGoToRoute }: Props) {
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-xs text-muted">Final true margin</dt>
+                    <dt className="text-xs text-muted">Final real profit</dt>
                     <dd
                       className={`num m-0 mt-0.5 text-xl font-bold ${
                         scorecard.finalTrueMarginINR <= 0 ? "text-red" : "text-safe"
                       }`}
                     >
-                      {inr(scorecard.finalTrueMarginINR)}/unit
+                      {inr(scorecard.finalTrueMarginINR)}/order
                     </dd>
                   </div>
                 </dl>
                 <p className="m-0 text-sm text-muted">
-                  <strong>Top objection:</strong> {scorecard.topObjection}
+                  <strong>Buyer&apos;s main worry:</strong> {scorecard.topObjection}
                 </p>
                 <p className="m-0 text-sm text-ink">
-                  <strong>Coaching tip:</strong> {scorecard.coachingTip}
+                  <strong>Tip:</strong> {scorecard.coachingTip}
                 </p>
                 <div className="flex flex-wrap gap-2 pt-1">
                   <button type="button" className="btn" onClick={onGoToRoute}>
-                    Take This Pitch to 3 Real Buyers <ArrowRight size={16} aria-hidden="true" />
+                    Use This Pitch on 3 Real Buyers <ArrowRight size={16} aria-hidden="true" />
                   </button>
                   <button
                     type="button"
                     className="btn btn-quiet"
                     onClick={() => resetConversation(personaId)}
                   >
-                    Practice Another Persona
+                    Try Another Buyer
                   </button>
                 </div>
               </div>

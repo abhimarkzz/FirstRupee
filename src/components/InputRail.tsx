@@ -71,22 +71,22 @@ export function InputRail({
   const [renaming, setRenaming] = useState<VentureListItem | null>(null);
 
   return (
-    <aside aria-label="Venture inputs" className="sheet h-fit lg:sticky lg:top-4">
+    <aside aria-label="Your Numbers" className="sheet h-fit lg:sticky lg:top-4">
       <div className="sheet-head">
-        <h2>Venture inputs</h2>
-        <span className="sheet-note">Live, per month</span>
+        <h2>Your Numbers</h2>
+        <span className="sheet-note">Updates live · per month</span>
       </div>
 
       <div className="space-y-6 p-4">
         <fieldset className="m-0 border-0 p-0">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <legend className="font-medium">Ventures</legend>
+            <legend className="font-medium">Business ideas</legend>
             <button
               type="button"
               className="btn btn-quiet px-3 text-sm"
               onClick={() => setCreating(true)}
             >
-              <Plus size={16} aria-hidden="true" /> New Venture
+              <Plus size={16} aria-hidden="true" /> New Idea
             </button>
           </div>
           <div role="radiogroup" aria-label="Preset or custom venture" className="grid grid-cols-1 gap-2">
@@ -135,12 +135,13 @@ export function InputRail({
         </fieldset>
 
         <fieldset className="m-0 space-y-2 border-0 p-0">
-          <legend className="mb-1 font-display text-base font-semibold">Unit economics</legend>
+          <legend className="mb-1 font-display text-base font-semibold">Price &amp; Product Cost</legend>
           <Slider id="in-price" label="Selling price" value={input.sellingPriceINR} min={1} max={3000} step={1} badge={inr(input.sellingPriceINR)} onChange={(n) => onChange({ sellingPriceINR: n })} />
-          <Slider id="in-cogs" label="Material cost (COGS)" value={input.rawMaterialCostINR} min={0} max={1500} step={1} badge={inr(input.rawMaterialCostINR)} onChange={(n) => onChange({ rawMaterialCostINR: n })} />
+          <Slider id="in-cogs" label="Product Cost" value={input.rawMaterialCostINR} min={0} max={1500} step={1} badge={inr(input.rawMaterialCostINR)} onChange={(n) => onChange({ rawMaterialCostINR: n })} />
+          <Slider id="in-pkg" label="Packaging cost" value={input.packagingCostINR} min={0} max={200} step={2} badge={inr(input.packagingCostINR)} onChange={(n) => onChange({ packagingCostINR: n })} />
           <div>
             <label htmlFor="in-channel" className="mb-1 block font-medium">
-              Sales channel
+              Where you sell
             </label>
             <select id="in-channel" className="select" value={input.channel} onChange={(e) => onChange({ channel: e.target.value as SalesChannel })}>
               {CHANNEL_OPTIONS.map((c) => (
@@ -153,16 +154,33 @@ export function InputRail({
         </fieldset>
 
         <fieldset className="m-0 space-y-2 border-0 p-0">
-          <legend className="mb-1 font-display text-base font-semibold">Delivery risk</legend>
-          <Slider id="in-cod" label="COD share" value={input.codSharePct} min={0} max={100} step={1} badge={`${count(input.codSharePct)}%`} onChange={(n) => onChange({ codSharePct: n })} />
-          <Slider id="in-rto" label="Return / RTO rate" value={input.returnRtoPct} min={0} max={60} step={1} badge={`${count(input.returnRtoPct)}%`} onChange={(n) => onChange({ returnRtoPct: n })} />
+          <legend className="mb-1 font-display text-base font-semibold">Delivery &amp; Returns</legend>
+          <Slider id="in-cod" label="Cash on Delivery (%)" value={input.codSharePct} min={0} max={100} step={1} badge={`${count(input.codSharePct)}%`} onChange={(n) => onChange({ codSharePct: n })} />
+          <Slider id="in-rto" label="Returned Orders (%)" value={input.returnRtoPct} min={0} max={60} step={1} badge={`${count(input.returnRtoPct)}%`} onChange={(n) => onChange({ returnRtoPct: n })} />
         </fieldset>
 
         <fieldset className="m-0 space-y-2 border-0 p-0">
-          <legend className="mb-1 font-display text-base font-semibold">Effort and cash</legend>
-          <Slider id="in-mkt" label="Marketing / month" value={input.marketingSpendMonthlyINR} min={0} max={60000} step={500} badge={inr(input.marketingSpendMonthlyINR)} onChange={(n) => onChange({ marketingSpendMonthlyINR: n })} />
-          <Slider id="in-hours" label="Founder hours / month" value={input.founderHoursMonthly} min={0} max={240} step={5} badge={`${count(input.founderHoursMonthly)} h`} onChange={(n) => onChange({ founderHoursMonthly: n })} />
-          <Slider id="in-cap" label="Starting capital" value={input.startingCapitalINR} min={0} max={300000} step={5000} badge={inr(input.startingCapitalINR)} onChange={(n) => onChange({ startingCapitalINR: n })} />
+          <legend className="mb-1 font-display text-base font-semibold">Ads, Time &amp; Cash</legend>
+          <Slider id="in-mkt" label="Monthly Ads" value={input.marketingSpendMonthlyINR} min={0} max={60000} step={500} badge={inr(input.marketingSpendMonthlyINR)} onChange={(n) => onChange({ marketingSpendMonthlyINR: n })} />
+          {!input.gstRegistered && input.marketingSpendMonthlyINR > 0 && (
+            <p className="m-0 text-xs text-amber">
+              +18% Meta GST applies (<span className="num">{inr(input.marketingSpendMonthlyINR * 0.18)}/mo</span> with no tax credit)
+            </p>
+          )}
+          <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3 border border-rule bg-surface px-3 py-2 text-sm">
+            <span>
+              <span className="block font-medium">GST Registered</span>
+              <span className="block text-xs text-muted">Off adds 18% Meta ad GST</span>
+            </span>
+            <input
+              type="checkbox"
+              className="h-5 w-5 accent-cobalt"
+              checked={input.gstRegistered}
+              onChange={(e) => onChange({ gstRegistered: e.target.checked })}
+            />
+          </label>
+          <Slider id="in-hours" label="Your Work Hours / Month" value={input.founderHoursMonthly} min={0} max={240} step={5} badge={`${count(input.founderHoursMonthly)} h`} onChange={(n) => onChange({ founderHoursMonthly: n })} />
+          <Slider id="in-cap" label="Starting cash" value={input.startingCapitalINR} min={0} max={300000} step={5000} badge={inr(input.startingCapitalINR)} onChange={(n) => onChange({ startingCapitalINR: n })} />
         </fieldset>
       </div>
 

@@ -10,7 +10,8 @@ export type SalesChannel =
   | "d2c_website"
   | "amazon_in"
   | "instagram_dm"
-  | "campus_offline";
+  | "campus_offline"
+  | "food_aggregator";
 
 export interface VentureInput {
   name: string;
@@ -97,6 +98,7 @@ export interface SimulationResult {
   breakEvenUnits: number | null;
   monthsToBreakEven: number;
   totalHiddenCostPerUnitINR: number;
+  cashLockupPerUnitINR: number;
   breakdown: CostBreakdownItem[];
   fragility: FragilityFactor[];
   monteCarlo: MonteCarloResult;

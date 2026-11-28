@@ -120,5 +120,13 @@ describe("FirstRupee Risk & Pricing Engine", () => {
     };
 
     assertAllFinite({ c1, c2, c3, c4 });
+
+    // Food aggregator preset also runs cleanly through all Risk & Pricing models
+    const kitchen = VENTURE_PRESETS.find((p) => p.id === "hostel_cloud_kitchen")!.input;
+    const kf1 = runCrisisStressTests(kitchen);
+    const kf2 = runFirst100OrdersRuin(kitchen);
+    const kf3 = solveMinimumViablePrice(kitchen, 15);
+    const kf4 = comparePreOrderVsBulk(kitchen);
+    assertAllFinite({ kf1, kf2, kf3, kf4 });
   });
 });

@@ -51,10 +51,10 @@ export function SimulatorWorkbench({
       <div className="flex min-w-0 flex-col gap-5">
         <div className="print-only">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-            FirstRupee Simulation Ledger
+            FirstRupee Profit Ledger
           </p>
           <p className="text-sm text-muted">
-            Model: {input.model} · Channel: {input.channel} · Price: {inr(input.sellingPriceINR)} · Readiness:{" "}
+            Type: {input.model} · Channel: {input.channel} · Price: {inr(input.sellingPriceINR)} · Readiness:{" "}
             {result.readiness.totalScore}/100 ({result.readiness.grade})
           </p>
         </div>

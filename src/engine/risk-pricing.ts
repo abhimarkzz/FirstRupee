@@ -8,10 +8,17 @@ import type {
 } from "@/types/contracts";
 import {
   AMAZON_IN_BENCHMARKS,
-  INDIA_RTO_BENCHMARKS,
-  RAZORPAY_BENCHMARKS,
+  META_ADS_BENCHMARKS,
+  SHIPROCKET_BENCHMARKS,
 } from "../data/benchmarks-2026";
-import { evaluateQuickEconomics, runSimulation } from "./simulator";
+import {
+  computeChannelOrderCostProfile,
+  computeEffectiveRtoRate,
+  evaluateQuickEconomics,
+  getAmazonReferralRate,
+  runSimulation,
+  sanitizeVentureInput,
+} from "./simulator";
 
 function finiteNonNeg(n: number): number {
   return Number.isFinite(n) && n > 0 ? n : 0;
@@ -46,8 +53,8 @@ export function runCrisisStressTests(
   }> = [
     {
       id: "vacation_shock",
-      title: "Semester Vacation Shock",
-      shockSummary: "Order volume drops −75% during campus break/exams",
+      title: "College Break Slump",
+      shockSummary: "Orders drop by 75% during exams or semester holidays",
       shocked: {
         ...input,
         expectedMonthlyUnits: finiteNonNeg(input.expectedMonthlyUnits) * 0.25,
@@ -55,8 +62,8 @@ export function runCrisisStressTests(
     },
     {
       id: "material_inflation",
-      title: "Raw Material Inflation",
-      shockSummary: "Supplier COGS spikes +25% on raw materials",
+      title: "Supplier Price Jump",
+      shockSummary: "Product cost jumps by 25%",
       shocked: {
         ...input,
         rawMaterialCostINR: finiteNonNeg(input.rawMaterialCostINR) * 1.25,
@@ -64,8 +71,8 @@ export function runCrisisStressTests(
     },
     {
       id: "marketing_surge",
-      title: "Marketing Surge (2× CAC)",
-      shockSummary: "Paid acquisition spend doubles (2× CAC) for the same volume",
+      title: "Ad Costs Double (2×)",
+      shockSummary: "Monthly ad spend doubles for the same number of orders",
       shocked: {
         ...input,
         marketingSpendMonthlyINR:
@@ -89,13 +96,13 @@ export function runCrisisStressTests(
         safeCapital > 0 && loss > 0 ? round2(safeCapital / loss) : 0;
     }
 
-    let warning = `Survives shock at ${formatInrText(monthlyProfitINR)}/mo net profit.`;
+    let warning = `Stays profitable at ${formatInrText(monthlyProfitINR)}/month.`;
     if (monthlyProfitINR < 0) {
       const runwayNote =
         cashRunwayMonths !== null && cashRunwayMonths > 0
-          ? `${cashRunwayMonths.toFixed(1)} mo runway before ₹0 cash.`
-          : "Immediate cash shortfall at ₹0 capital.";
-      warning = `Loses ${formatInrText(monthlyProfitINR)}/mo (${runwayNote})`;
+          ? `${cashRunwayMonths.toFixed(1)} months of starting cash left.`
+          : "Runs out of ₹0 cash immediately.";
+      warning = `Loses ${formatInrText(monthlyProfitINR)}/month (${runwayNote})`;
     }
 
     return {
@@ -145,74 +152,35 @@ export function runFirst100OrdersRuin(
   input: VentureInput
 ): First100RuinResult {
   const trials = 1000 as const;
-  const startingCapital = finiteNonNeg(input.startingCapitalINR);
-  const price = finiteNonNeg(input.sellingPriceINR);
-  const rawMaterial = finiteNonNeg(input.rawMaterialCostINR);
-  const packaging = finiteNonNeg(input.packagingCostINR);
-  const wastagePct = clamp(input.wastagePct, 0, 95);
-  const codShare = clamp(input.codSharePct, 0, 100) / 100;
-  const prepaidShare = 1 - codShare;
-  const codRto = clamp(input.returnRtoPct, 0, 85) / 100;
+  const clean = sanitizeVentureInput(input);
+  const startingCapital = clean.startingCapitalINR;
+  const price = clean.sellingPriceINR;
+  const rawMaterial = clean.rawMaterialCostINR;
+  const packaging = clean.packagingCostINR;
+  const wastagePct = clean.wastagePct;
 
-  const isDigitalOrOffline =
-    input.model === "campus_saas" || input.channel === "campus_offline";
-  const effectiveRto = isDigitalOrOffline
-    ? 0
-    : clamp(
-        codShare * codRto +
-          prepaidShare * Math.min(codRto, INDIA_RTO_BENCHMARKS.prepaidRtoPct / 100),
-        0,
-        0.85
-      );
-
-  const outboundShipping =
-    input.channel === "amazon_in" ||
-    isDigitalOrOffline ||
-    input.model === "cloud_kitchen"
-      ? 0
-      : INDIA_RTO_BENCHMARKS.forwardShippingINR;
-
-  let feePerDelivered = 0;
-  if (input.channel === "d2c_website") {
-    feePerDelivered =
-      price * prepaidShare * RAZORPAY_BENCHMARKS.pgEffectiveFeeRate;
-  } else if (input.channel === "amazon_in" && price > 0) {
-    const refRate =
-      price <= AMAZON_IN_BENCHMARKS.priceCliffThresholdINR
-        ? AMAZON_IN_BENCHMARKS.referralRateAtOrBelowThreshold
-        : AMAZON_IN_BENCHMARKS.referralRateAboveThreshold;
-    const baseFee =
-      price * refRate +
-      AMAZON_IN_BENCHMARKS.closingFeeINR +
-      AMAZON_IN_BENCHMARKS.weightHandlingFeeINR;
-    const feeWithGst = baseFee * (1 + AMAZON_IN_BENCHMARKS.gstOnFeesRate);
-    const lockup =
-      price * (AMAZON_IN_BENCHMARKS.tcsRate + AMAZON_IN_BENCHMARKS.tdsRate);
-    feePerDelivered = feeWithGst + lockup;
-  }
+  const effectiveRto = computeEffectiveRtoRate(clean);
+  const profile = computeChannelOrderCostProfile(clean);
 
   const wastagePerOrder = (wastagePct / 100) * (rawMaterial + packaging);
   const upfrontOutflow =
-    rawMaterial + packaging + outboundShipping + wastagePerOrder;
-  const netDeliveredPayout = price - feePerDelivered;
+    rawMaterial + packaging + profile.outboundShipping + wastagePerOrder;
+  const netDeliveredPayout =
+    price - (profile.pgFee + profile.shippingCodGst + profile.marketplaceFee);
 
   const rtoLoadedLoss =
     effectiveRto > 0
-      ? INDIA_RTO_BENCHMARKS.forwardShippingINR +
-        INDIA_RTO_BENCHMARKS.reverseShippingINR +
-        INDIA_RTO_BENCHMARKS.rtoPackagingINR +
-        INDIA_RTO_BENCHMARKS.rtoHandlingINR +
-        INDIA_RTO_BENCHMARKS.damagedCogsRate * rawMaterial
+      ? profile.rtoLogisticsBase + SHIPROCKET_BENCHMARKS.damagedCogsRate * rawMaterial
       : 0;
 
-  const expectedUnits = finiteNonNeg(input.expectedMonthlyUnits);
+  const expectedUnits = clean.expectedMonthlyUnits;
   const burnDenominator = expectedUnits > 0 ? expectedUnits : 100;
+  const effectiveMonthlyMarketing =
+    clean.marketingSpendMonthlyINR * profile.adGstMultiplier;
   const burnPerOrder =
-    (finiteNonNeg(input.marketingSpendMonthlyINR) +
-      finiteNonNeg(input.monthlyFixedCostINR)) /
-    burnDenominator;
+    (effectiveMonthlyMarketing + clean.monthlyFixedCostINR) / burnDenominator;
 
-  const rng = createSeededRng(hashEconomicsSeed(input));
+  const rng = createSeededRng(hashEconomicsSeed(clean));
   const checkpoints = 11; // Orders 0, 10, 20, ..., 100
   const checkpointCash: Float64Array[] = Array.from(
     { length: checkpoints },
@@ -231,7 +199,6 @@ export function runFirst100OrdersRuin(
     checkpointCash[0][t] = cash;
 
     for (let order = 1; order <= 100; order++) {
-      // Mid-order upfront working capital dip (COGS + packaging + outbound + burn)
       const midCash = cash - upfrontOutflow - burnPerOrder;
       if (midCash < lowest) lowest = midCash;
       if (!ruined && midCash <= 0) {
@@ -241,7 +208,6 @@ export function runFirst100OrdersRuin(
 
       const isRto = effectiveRto > 0 && rng() < effectiveRto;
       if (isRto) {
-        // Recover undamaged inventory into next cycle; absorb RTO logistics + damaged COGS + burn
         cash = cash - burnPerOrder - rtoLoadedLoss;
       } else {
         cash = midCash + netDeliveredPayout;
@@ -270,7 +236,7 @@ export function runFirst100OrdersRuin(
   const ruinProbabilityPct = round2((ruinedCount / trials) * 100);
   const survivalThrough100Pct = round2(100 - ruinProbabilityPct);
 
-  let dangerOrderWindow = "Low risk across Orders 1–100";
+  let dangerOrderWindow = "Safe across Orders 1–100";
   if (ruinedCount > 0) {
     let peakIdx = 0;
     for (let b = 1; b < 10; b++) {
@@ -356,7 +322,6 @@ export function solveMinimumViablePrice(
     };
   }
 
-  // Amazon.in has a non-monotonic fee discontinuity at ₹1,000 (0% referral <= ₹1,000, 8% > ₹1,000).
   const lowCandidate = binarySearchPriceRange(
     input,
     50,
@@ -372,14 +337,13 @@ export function solveMinimumViablePrice(
 
   const chosen = lowCandidate ?? highCandidate;
 
-  // Scan the ₹999 vs ₹1,001–₹1,250 cliff dead zone
   const margin999 = evaluateQuickEconomics({
     ...input,
     sellingPriceINR: 999,
   }).trueMarginPct;
   let deadZoneCeiling = 1001;
   let hasDeadZone = false;
-  for (let p = 1001; p <= 1250; p += 5) {
+  for (let p = 1001; p <= 1600; p += 5) {
     const m = evaluateQuickEconomics({ ...input, sellingPriceINR: p }).trueMarginPct;
     if (m <= margin999) {
       hasDeadZone = true;
@@ -389,12 +353,13 @@ export function solveMinimumViablePrice(
     }
   }
 
+  const refPct = Math.round(getAmazonReferralRate(1050, input.model) * 100);
   let deadZoneNote: string | null = null;
   if (hasDeadZone) {
     deadZoneNote =
       chosen !== null && chosen <= 1000
-        ? `Amazon.in cliff dead zone detected: ₹1,001–₹${deadZoneCeiling} yields lower net margin than ₹999 (${round2(margin999)}%) due to the 8% referral fee jump.`
-        : `Amazon.in cliff dead zone (₹1,001–₹${deadZoneCeiling}) yields lower margin than ₹999 (${round2(margin999)}%); pricing jumps above ₹${deadZoneCeiling} to clear your ${round2(safeTarget)}% target.`;
+        ? `Amazon fee dead zone: pricing between ₹1,001 and ₹${deadZoneCeiling} earns less than ₹999 (${round2(margin999)}% profit) because of the ${refPct}% fee + ₹79 closing fee jump.`
+        : `Amazon fee dead zone (₹1,001–₹${deadZoneCeiling}) earns less than ₹999 (${round2(margin999)}% profit); the safest price jumps above ₹${deadZoneCeiling} to reach your ${round2(safeTarget)}% goal.`;
   }
 
   if (chosen === null) {
@@ -427,7 +392,8 @@ export function comparePreOrderVsBulk(
   const expectedUnits = finiteNonNeg(input.expectedMonthlyUnits);
   const rawMaterial = finiteNonNeg(input.rawMaterialCostINR);
   const packaging = finiteNonNeg(input.packagingCostINR);
-  const marketing = finiteNonNeg(input.marketingSpendMonthlyINR);
+  const adGstFactor = input.gstRegistered ? 1 : 1 + META_ADS_BENCHMARKS.gstRate;
+  const marketingWithGst = finiteNonNeg(input.marketingSpendMonthlyINR) * adGstFactor;
   const fixed = finiteNonNeg(input.monthlyFixedCostINR);
 
   const bulkUnits = Math.min(100, Math.max(50, Math.round(expectedUnits)));
@@ -435,12 +401,12 @@ export function comparePreOrderVsBulk(
 
   const isDigital = input.model === "campus_saas";
   const bulkInventoryCash = isDigital ? 0 : bulkUnits * (rawMaterial + packaging);
-  const bulkCashAtRiskINR = Math.round(bulkInventoryCash + marketing + fixed);
+  const bulkCashAtRiskINR = Math.round(bulkInventoryCash + marketingWithGst + fixed);
 
   const preOrderSampleUnits = isDigital ? 0 : 3;
-  const preOrderMarketing = Math.min(marketing, 5000);
+  const preOrderBaseMarketing = Math.min(finiteNonNeg(input.marketingSpendMonthlyINR), 5000);
   const preOrderCashAtRiskINR = Math.round(
-    preOrderSampleUnits * (rawMaterial + packaging) + preOrderMarketing
+    preOrderSampleUnits * (rawMaterial + packaging) + preOrderBaseMarketing * adGstFactor
   );
 
   const bulkSim = runSimulation(input, completedMilestones);
@@ -449,7 +415,7 @@ export function comparePreOrderVsBulk(
     channel: isDigital ? input.channel : "direct_upi",
     codSharePct: 0,
     returnRtoPct: isDigital ? 0 : Math.min(clamp(input.returnRtoPct, 0, 85), 3.5),
-    marketingSpendMonthlyINR: preOrderMarketing,
+    marketingSpendMonthlyINR: preOrderBaseMarketing,
     expectedMonthlyUnits: Math.max(preOrderUnits, expectedUnits),
   };
   const preOrderSim = runSimulation(preOrderInput, completedMilestones);

@@ -13,18 +13,18 @@ interface Row {
 }
 
 const SEV: Record<FragilityFactor["severity"], string> = {
-  critical: "Critical",
-  high: "High",
-  moderate: "Moderate",
+  critical: "High Risk",
+  high: "Medium Risk",
+  moderate: "Low Risk",
 };
 
 const SHORT_FACTOR: Record<string, string> = {
-  returnRtoPct: "RTO rate (±25%)",
-  marketingSpendMonthlyINR: "Marketing CAC (±25%)",
-  sellingPriceINR: "Selling price (±25%)",
-  rawMaterialCostINR: "Raw material (±25%)",
-  wastagePct: "Wastage (±25%)",
-  monthlyFixedCostINR: "Fixed costs (±25%)",
+  returnRtoPct: "Returned Orders (±25%)",
+  marketingSpendMonthlyINR: "Monthly Ads (±25%)",
+  sellingPriceINR: "Selling Price (±25%)",
+  rawMaterialCostINR: "Product Cost (±25%)",
+  wastagePct: "Spoiled Stock (±25%)",
+  monthlyFixedCostINR: "Fixed Bills (±25%)",
 };
 
 interface CustomLabelProps {
@@ -91,8 +91,8 @@ export function FragilityTornado({ factors }: { factors: FragilityFactor[] }) {
   return (
     <section className="sheet min-w-0" aria-labelledby="tor-h">
       <div className="sheet-head">
-        <h2 id="tor-h">What breaks the margin</h2>
-        <span className="sheet-note">Change in profit per unit</span>
+        <h2 id="tor-h">What hurts your profit most</h2>
+        <span className="sheet-note">Profit change per order (±25% shift)</span>
       </div>
       <figure className="m-0 px-2 pt-3 pb-1">
         <figcaption className="sr-only">

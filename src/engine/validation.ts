@@ -30,6 +30,7 @@ export const salesChannelSchema = z.enum([
   "amazon_in",
   "instagram_dm",
   "campus_offline",
+  "food_aggregator",
 ]);
 
 const ventureInputObjectSchema = z.object({
@@ -144,6 +145,7 @@ export const simulationResultSchema: z.ZodType<SimulationResult> = z.object({
   breakEvenUnits: finiteNumber(0, 10_000_000).nullable(),
   monthsToBreakEven: finiteNumber(0, 10_000),
   totalHiddenCostPerUnitINR: finiteNumber(0, 10_000_000),
+  cashLockupPerUnitINR: finiteNumber(0, 10_000_000),
   breakdown: z.array(costBreakdownItemSchema).max(30),
   fragility: z.array(fragilityFactorSchema).max(20),
   monteCarlo: monteCarloSchema,

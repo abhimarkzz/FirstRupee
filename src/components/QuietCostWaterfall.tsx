@@ -21,17 +21,18 @@ const COLOR: Record<Kind, string> = {
 };
 
 const SHORT: Record<string, string> = {
-  raw_material: "Raw material",
+  raw_material: "Product cost",
   packaging: "Packaging",
-  outbound_shipping: "Forward shipping",
-  pg_fee: "Payment gateway",
-  marketplace_fee: "Amazon fees + GST",
-  tcs_tds_lockup: "TCS + TDS lockup",
-  rto_loss: "COD & RTO loss",
-  wastage: "Wastage",
-  cac: "Ad cost / unit",
-  fixed_overhead: "Fixed cost share",
-  founder_opportunity: "Founder time",
+  outbound_shipping: "Delivery shipping",
+  pg_fee: "Online payment fee",
+  shipping_cod_gst: "Delivery GST & COD fee",
+  marketplace_fee: "Platform fee + GST",
+  rto_loss: "Returned-order loss",
+  wastage: "Damaged / spoiled",
+  cac: "Ad cost / order",
+  ad_gst: "GST on ads (18%)",
+  fixed_overhead: "Fixed monthly bills",
+  founder_opportunity: "Your time value",
 };
 
 function buildRows(r: SimulationResult, price: number): Row[] {
@@ -44,12 +45,12 @@ function buildRows(r: SimulationResult, price: number): Row[] {
   r.breakdown
     .filter((b) => b.category === "obvious" && b.perUnitINR > 0)
     .forEach((b) => step(SHORT[b.key] ?? b.label, b.perUnitINR, "obvious"));
-  rows.push({ label: "Naive margin", range: [Math.min(0, run), Math.max(0, run)], amount: run, kind: "naive" });
+  rows.push({ label: "Expected profit", range: [Math.min(0, run), Math.max(0, run)], amount: run, kind: "naive" });
   r.breakdown
     .filter((b) => b.category === "quiet" && b.perUnitINR > 0)
-    .forEach((b) => step(SHORT[b.key] ?? b.label, b.perUnitINR, "quiet"));
+    .forEach((b) => step(b.key === "marketplace_fee" ? b.label : (SHORT[b.key] ?? b.label), b.perUnitINR, "quiet"));
   rows.push({
-    label: "True margin",
+    label: "Real profit",
     range: [Math.min(0, run), Math.max(0, run)],
     amount: run,
     kind: "true",
@@ -57,7 +58,7 @@ function buildRows(r: SimulationResult, price: number): Row[] {
   return rows;
 }
 
-const LABEL_W = 192;
+const LABEL_W = 224;
 
 function Tick({ x, y, payload, rows }: { x?: number; y?: number; payload?: { value: string }; rows: Row[] }) {
   const row = rows.find((r) => r.label === payload?.value);
@@ -91,12 +92,12 @@ export function QuietCostWaterfall({ result, price }: { result: SimulationResult
   return (
     <section className="sheet min-w-0" aria-labelledby="wf-h">
       <div className="sheet-head">
-        <h2 id="wf-h">Where each rupee goes</h2>
-        <span className="sheet-note">Per unit sold</span>
+        <h2 id="wf-h">Where every rupee goes</h2>
+        <span className="sheet-note">Exact 2026 India Rate-Card Math</span>
       </div>
       <figure className="m-0 px-2 pt-3 pb-1">
         <figcaption className="sr-only">
-          Waterfall from selling price {inr(price)} down to true margin {inr(result.trueMarginPerUnitINR)}.
+          Waterfall from selling price {inr(price)} down to real profit {inr(result.trueMarginPerUnitINR)}.
         </figcaption>
         <div style={{ height }}>
           <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 360, height }}>
@@ -118,10 +119,15 @@ export function QuietCostWaterfall({ result, price }: { result: SimulationResult
           </ResponsiveContainer>
         </div>
         <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 px-3 pt-1 pb-3 text-[0.8125rem] text-muted">
-          <li><span className="legend-dot" style={{ background: COLOR.obvious }} />Obvious costs</li>
-          <li><span className="legend-dot" style={{ background: COLOR.quiet }} />Quiet costs</li>
-          <li><span className="legend-dot" style={{ background: COLOR.true }} />True margin</li>
+          <li><span className="legend-dot" style={{ background: COLOR.obvious }} />Upfront costs</li>
+          <li><span className="legend-dot" style={{ background: COLOR.quiet }} />Hidden costs</li>
+          <li><span className="legend-dot" style={{ background: COLOR.true }} />Real profit</li>
         </ul>
+        {result.cashLockupPerUnitINR > 0 && (
+          <p className="m-0 px-3 pb-3 text-xs text-muted">
+            Note: <span className="num">{inr(result.cashLockupPerUnitINR)}</span>/order is temporarily held as refundable Amazon TCS/TDS tax credit (not subtracted from profit).
+          </p>
+        )}
       </figure>
     </section>
   );

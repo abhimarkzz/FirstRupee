@@ -26,9 +26,9 @@ interface Props {
 }
 
 const TONE = {
-  safe: { cls: "alert-safe", Icon: CircleCheck, label: "On plan", color: "#047857" },
-  watch: { cls: "alert-watch", Icon: TriangleAlert, label: "Watch", color: "#B45309" },
-  redline: { cls: "alert-redline", Icon: OctagonAlert, label: "Redline", color: "#BE123C" },
+  safe: { cls: "alert-safe", Icon: CircleCheck, label: "Spending On Track", color: "#047857" },
+  watch: { cls: "alert-watch", Icon: TriangleAlert, label: "Spending Watch", color: "#B45309" },
+  redline: { cls: "alert-redline", Icon: OctagonAlert, label: "Overspending Alert", color: "#BE123C" },
 } as const;
 
 export function FirstSaleRoute({
@@ -146,25 +146,30 @@ export function FirstSaleRoute({
 
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="text-2xl font-bold sm:text-3xl">First-Sale Route</h1>
+      <div>
+        <h1 className="text-2xl font-bold sm:text-3xl">First-Sale Route</h1>
+        <p className="m-0 mt-1 text-sm text-muted">
+          Week-by-week plan and spending tracker for your first real sales.
+        </p>
+      </div>
 
-      <section className={`alert ${tone.cls}`} role="status" aria-live="polite" aria-label="Spend drift status">
+      <section className={`alert ${tone.cls}`} role="status" aria-live="polite" aria-label="Spending alert status">
         <tone.Icon size={22} className="shrink-0" aria-hidden="true" />
         <div className="min-w-0 flex-1 basis-64">
           <p className="font-semibold">
-            Spend drift: {tone.label}, <span className="num">{drift.driftPct > 0 ? "+" : drift.driftPct < 0 ? "−" : ""}{pct(Math.abs(drift.driftPct))}</span> vs plan
+            {tone.label}: <span className="num">{drift.driftPct > 0 ? "+" : drift.driftPct < 0 ? "−" : ""}{pct(Math.abs(drift.driftPct))}</span> vs. plan
           </p>
-          <p className="text-sm">{drift.alertMessage.replace(/^(REDLINE|WATCH): /, "")}</p>
-          <p className="mt-1 text-sm font-medium">Next: {drift.nextAction}</p>
+          <p className="text-sm">{drift.alertMessage.replace(/^(Overspending Alert|Spending Watch|REDLINE|WATCH): /, "")}</p>
+          <p className="mt-1 text-sm font-medium">Next step: {drift.nextAction}</p>
         </div>
       </section>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <section className="sheet min-w-0" aria-labelledby="ms-h">
           <div className="sheet-head">
-            <h2 id="ms-h">Four-week proof timeline</h2>
+            <h2 id="ms-h">Four-week launch checklist</h2>
             <span className="sheet-note">
-              <span className="num">{done}</span> of {milestones.length} proven, readiness <span className="num">{readinessScore}</span>
+              <span className="num">{done}</span> of {milestones.length} done · Readiness <span className="num">{readinessScore}</span>
             </span>
           </div>
           <ol className="m-0 list-none p-0">
@@ -260,7 +265,7 @@ export function FirstSaleRoute({
 
         <section className="sheet min-w-0" aria-labelledby="lg-h">
           <div className="sheet-head">
-            <h2 id="lg-h">Spend and revenue log</h2>
+            <h2 id="lg-h">Money spent &amp; earned</h2>
             <span className="sheet-note">
               Spent <span className="num">{inr(drift.totalSpentINR)}</span> · Earned <span className="num">{inr(drift.totalEarnedINR)}</span>
             </span>
@@ -340,8 +345,8 @@ export function FirstSaleRoute({
 
       <section className="sheet min-w-0" aria-labelledby="burn-h">
         <div className="sheet-head">
-          <h2 id="burn-h">Planned vs actual burn</h2>
-          <span className="sheet-note">Cumulative spend over <span className="num">{PLAN_DAYS}</span> days, plan <span className="num">{inr(plannedMonthlySpend(input))}</span></span>
+          <h2 id="burn-h">Planned vs. actual spending</h2>
+          <span className="sheet-note">Total spent over <span className="num">{PLAN_DAYS}</span> days · Plan <span className="num">{inr(plannedMonthlySpend(input))}</span></span>
         </div>
         <figure className="m-0 px-2 pt-3 pb-3">
           <figcaption className="sr-only">

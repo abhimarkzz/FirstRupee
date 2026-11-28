@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { SpendLogEntry, VentureInput } from "@/types/contracts";
-import { BENCHMARK_SOURCES, VENTURE_PRESETS } from "../src/data/benchmarks-2026";
+import {
+  BENCHMARK_SOURCES,
+  VENTURE_PRESETS,
+  computeFoodAggregatorPayout,
+} from "../src/data/benchmarks-2026";
 import { runSimulation } from "../src/engine/simulator";
 import { computeDrift, generateFirstSaleRoadmap } from "../src/engine/drift";
 import {
@@ -58,6 +62,77 @@ describe("FirstRupee 2026 Simulation Engine", () => {
     expect(result.monteCarlo.histogram).toHaveLength(12);
     expect(result.readiness.totalScore).toBeGreaterThanOrEqual(0);
     expect(result.readiness.totalScore).toBeLessThanOrEqual(100);
+
+    // Accounting & refundable lockup invariants
+    const obviousSum = result.breakdown
+      .filter((b) => b.category === "obvious")
+      .reduce((s, b) => s + b.perUnitINR, 0);
+    const quietSum = result.breakdown
+      .filter((b) => b.category === "quiet")
+      .reduce((s, b) => s + b.perUnitINR, 0);
+    expect(
+      Math.abs(
+        campusApparelPreset!.input.sellingPriceINR - obviousSum - result.naiveMarginPerUnitINR
+      )
+    ).toBeLessThanOrEqual(0.05);
+    expect(Math.abs(quietSum - result.totalHiddenCostPerUnitINR)).toBeLessThanOrEqual(0.08);
+    expect(
+      Math.abs(
+        result.naiveMarginPerUnitINR - result.totalHiddenCostPerUnitINR - result.trueMarginPerUnitINR
+      )
+    ).toBeLessThanOrEqual(0.08);
+    expect(result.cashLockupPerUnitINR).toBeGreaterThan(0);
+  });
+
+  it("(a2) Exact Nov 2026 rates: Amazon apparel ₹1,050 vs ₹999, Meta 18% GST toggle, and Zomato/Swiggy ₹200+₹10", () => {
+    const apparel1050 = runSimulation({
+      ...campusApparelPreset!.input,
+      sellingPriceINR: 1050,
+    });
+    const apparel999 = runSimulation({
+      ...campusApparelPreset!.input,
+      sellingPriceINR: 999,
+    });
+
+    const amzFee1050 = apparel1050.breakdown.find((b) => b.key === "marketplace_fee")!.perUnitINR;
+    const amzFee999 = apparel999.breakdown.find((b) => b.key === "marketplace_fee")!.perUnitINR;
+    // (1050*0.23 + 79 + 45) * 1.18 = 431.29 ; (0 + 48 + 45) * 1.18 = 109.74
+    expect(amzFee1050).toBeCloseTo(431.29, 2);
+    expect(amzFee999).toBeCloseTo(109.74, 2);
+    expect(apparel1050.priceCliff.netGainPerUnitINR).toBeCloseTo(270.55, 2);
+
+    // Meta 18% GST toggle when not GST-registered vs GST-registered
+    const unreg = runSimulation({
+      ...campusApparelPreset!.input,
+      gstRegistered: false,
+      marketingSpendMonthlyINR: 10000,
+    });
+    const reg = runSimulation({
+      ...campusApparelPreset!.input,
+      gstRegistered: true,
+      marketingSpendMonthlyINR: 10000,
+    });
+    const adGstUnreg = unreg.breakdown.find((b) => b.key === "ad_gst")!.perUnitINR;
+    const adGstReg = reg.breakdown.find((b) => b.key === "ad_gst")!.perUnitINR;
+    expect(adGstUnreg).toBeGreaterThan(0);
+    expect(adGstReg).toBe(0);
+    expect(reg.trueMarginPerUnitINR).toBeGreaterThan(unreg.trueMarginPerUnitINR);
+
+    // Zomato / Swiggy food_aggregator: ₹200 dish + ₹10 box -> ~₹143.09 net payout (~68.14%)
+    const aggPayout = computeFoodAggregatorPayout(200, 10);
+    expect(aggPayout.grossOrderINR).toBe(210);
+    expect(aggPayout.totalFeeWithGstINR).toBeCloseTo(66.91, 2);
+    expect(aggPayout.netPayoutINR).toBeCloseTo(143.09, 2);
+    expect(aggPayout.netPayoutPct).toBeCloseTo(68.14, 1);
+
+    const kitchenPreset = VENTURE_PRESETS.find((p) => p.id === "hostel_cloud_kitchen")!;
+    const kitchenSim = runSimulation({
+      ...kitchenPreset.input,
+      sellingPriceINR: 200,
+      packagingCostINR: 10,
+    });
+    expect(kitchenSim.breakdown.find((b) => b.key === "marketplace_fee")!.perUnitINR).toBeCloseTo(66.91, 2);
+    expect(kitchenSim.breakdown.find((b) => b.key === "rto_loss")!.perUnitINR).toBe(0);
   });
 
   it("(b) Mentor Fix raises survival probability and/or unit margin", () => {
@@ -297,6 +372,12 @@ describe("FirstRupee Validation, Hardened APIs & Offline Mentor", () => {
     expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
     const data = await res.json();
     expect(data.benchmarks.razorpay.pgEffectiveFeeRate).toBe(0.0236);
+    expect(data.benchmarks.amazonIn.apparelReferralRateAboveThreshold).toBe(0.23);
+    expect(data.benchmarks.shiprocket.baseFreight500gINR).toBe(45);
+    expect(data.benchmarks.metaAds.gstRate).toBe(0.18);
+    expect(data.benchmarks.foodAggregator.commissionRate).toBe(0.25);
+    expect(data.benchmarks.indiaRto.d2cCodRtoPct).toBe(37.51);
+    expect(data.benchmarks.indiaRto.d2cPrepaidRtoPct).toBe(5.28);
     expect(data.guesssIndia2025.sampleSize).toBe(25783);
   });
 
@@ -323,11 +404,17 @@ describe("FirstRupee Validation, Hardened APIs & Offline Mentor", () => {
       expect(BENCHMARK_SOURCES.guesss.url).toBe(
         "https://www.pib.gov.in/PressReleaseDetail.aspx?PRID=2326409&reg=42&lang=1"
       );
-      expect(BENCHMARK_SOURCES.amazon.secondaryUrl).toBe(
-        "https://complylocal.com/blog/amazon-seller-fees-india/"
+      expect(BENCHMARK_SOURCES.amazon.links.map((l) => l.url)).toContain(
+        "https://sell.amazon.in/fees-and-pricing"
       );
-      expect(BENCHMARK_SOURCES.rto.secondaryUrl).toBe(
-        "https://unicommerce.com/india-d2c-report-2026-april/"
+      expect(BENCHMARK_SOURCES.amazon.links.map((l) => l.url)).toContain(
+        "https://www.shoopy.in/blog/amazon-seller-fees"
+      );
+      expect(BENCHMARK_SOURCES.food_aggregator.links.map((l) => l.url)).toContain(
+        "https://foodcost.in/guides/swiggy-zomato-commission-gst/"
+      );
+      expect(BENCHMARK_SOURCES.rto.links.map((l) => l.url)).toContain(
+        "https://www.clickpost.ai/blog/ecommerce-rto-statistics-india"
       );
 
       const req = new Request("http://localhost/api/mentor", {

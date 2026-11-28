@@ -15,33 +15,34 @@ export function buildSimulationReportCsv(input: VentureInput, result: Simulation
     lines.push(cells.map(csvCell).join(","));
   };
 
-  pushRow(["FirstRupee Simulation Report"]);
-  pushRow(["Venture Name", input.name]);
-  pushRow(["Business Model", input.model]);
+  pushRow(["FirstRupee Profit Report"]);
+  pushRow(["Idea Name", input.name]);
+  pushRow(["Business Type", input.model]);
   pushRow(["Sales Channel", input.channel]);
   pushRow(["Selling Price (INR)", input.sellingPriceINR]);
-  pushRow(["Expected Monthly Units", input.expectedMonthlyUnits]);
-  pushRow(["Starting Capital (INR)", input.startingCapitalINR]);
-  pushRow(["Naive Margin / Unit (INR)", result.naiveMarginPerUnitINR]);
-  pushRow(["True Margin / Unit (INR)", result.trueMarginPerUnitINR]);
-  pushRow(["True Margin (%)", result.trueMarginPct]);
-  pushRow(["Total Hidden Cost / Unit (INR)", result.totalHiddenCostPerUnitINR]);
-  pushRow(["Break-Even Units / Month", result.breakEvenUnits]);
-  pushRow(["Monte Carlo Profit Probability (%)", result.monteCarlo.profitProbabilityPct]);
-  pushRow(["Median Monthly Profit (INR)", result.monteCarlo.medianMonthlyProfitINR]);
+  pushRow(["Planned Orders / Month", input.expectedMonthlyUnits]);
+  pushRow(["Starting Cash (INR)", input.startingCapitalINR]);
+  pushRow(["Expected Profit / Order (INR)", result.naiveMarginPerUnitINR]);
+  pushRow(["Real Profit / Order (INR)", result.trueMarginPerUnitINR]);
+  pushRow(["Real Profit (%)", result.trueMarginPct]);
+  pushRow(["Hidden Costs / Order (INR)", result.totalHiddenCostPerUnitINR]);
+  pushRow(["Amazon Refundable Tax Credit Held / Order (INR)", result.cashLockupPerUnitINR]);
+  pushRow(["Sales to Break Even / Month", result.breakEvenUnits]);
+  pushRow(["Probabilistic Chance of Profit (%)", result.monteCarlo.profitProbabilityPct]);
+  pushRow(["Normal Month Profit (INR)", result.monteCarlo.medianMonthlyProfitINR]);
   pushRow(["Readiness Score", `${result.readiness.totalScore}/100 (${result.readiness.grade})`]);
-  pushRow(["Price Cliff Triggered", result.priceCliff.triggered ? `Yes (Suggested INR ${result.priceCliff.suggestedPriceINR})` : "No"]);
+  pushRow(["Amazon Fee Jump Triggered", result.priceCliff.triggered ? `Yes (Try INR ${result.priceCliff.suggestedPriceINR})` : "No"]);
   lines.push("");
 
-  pushRow(["Unit Cost Breakdown"]);
-  pushRow(["Category", "Item", "Per Unit (INR)", "% of Price", "Source Note"]);
+  pushRow(["Cost Breakdown per Order (2026 Rate Cards)"]);
+  pushRow(["Category", "Item", "Per Order (INR)", "% of Price", "Rate-Card Note"]);
   for (const item of result.breakdown) {
     pushRow([item.category, item.label, item.perUnitINR, item.pctOfPrice, item.sourceNote]);
   }
   lines.push("");
 
-  pushRow(["Fragility Sensitivity (±25%)"]);
-  pushRow(["Factor", "Downside Profit/Unit (INR)", "Upside Profit/Unit (INR)", "Swing (INR)", "Severity"]);
+  pushRow(["Profit Sensitivity (±25% shift)"]);
+  pushRow(["Factor", "Worst-Case Profit/Order (INR)", "Best-Case Profit/Order (INR)", "Total Swing (INR)", "Risk"]);
   for (const f of result.fragility) {
     pushRow([f.label, f.downsideProfitPerUnitINR, f.upsideProfitPerUnitINR, f.swingINR, f.severity]);
   }

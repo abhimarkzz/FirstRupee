@@ -60,7 +60,7 @@ export function NewVentureModal(props: Props) {
       return;
     }
     if (!Number.isFinite(rawMaterialCostINR) || rawMaterialCostINR < 0 || rawMaterialCostINR > 1_000_000) {
-      setError("COGS must be between ₹0 and ₹10,00,000.");
+      setError("Product cost must be between ₹0 and ₹10,00,000.");
       return;
     }
     if (!Number.isFinite(startingCapitalINR) || startingCapitalINR < 0 || startingCapitalINR > 50_000_000) {
@@ -81,7 +81,7 @@ export function NewVentureModal(props: Props) {
     props.onClose();
   }
 
-  const title = props.mode === "create" ? "Create custom venture" : "Rename custom venture";
+  const title = props.mode === "create" ? "Add a business idea" : "Rename your idea";
 
   return (
     <dialog
@@ -106,7 +106,7 @@ export function NewVentureModal(props: Props) {
       <form onSubmit={handleSubmit} className="space-y-4 p-4">
         <div>
           <label htmlFor="nv-name" className="mb-1 block text-sm font-medium">
-            Venture name
+            Business idea name
           </label>
           <input
             id="nv-name"
@@ -127,7 +127,7 @@ export function NewVentureModal(props: Props) {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label htmlFor="nv-model" className="mb-1 block text-sm font-medium">
-                  Business model
+                  Business type
                 </label>
                 <select
                   id="nv-model"
@@ -144,7 +144,7 @@ export function NewVentureModal(props: Props) {
               </div>
               <div>
                 <label htmlFor="nv-channel" className="mb-1 block text-sm font-medium">
-                  Sales channel
+                  Where you sell
                 </label>
                 <select
                   id="nv-channel"
@@ -164,7 +164,7 @@ export function NewVentureModal(props: Props) {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
                 <label htmlFor="nv-price" className="mb-1 block text-sm font-medium">
-                  Price (₹)
+                  Selling Price (₹)
                 </label>
                 <input
                   id="nv-price"
@@ -179,7 +179,7 @@ export function NewVentureModal(props: Props) {
               </div>
               <div>
                 <label htmlFor="nv-cogs" className="mb-1 block text-sm font-medium">
-                  COGS (₹)
+                  Product Cost (₹)
                 </label>
                 <input
                   id="nv-cogs"
@@ -194,7 +194,7 @@ export function NewVentureModal(props: Props) {
               </div>
               <div>
                 <label htmlFor="nv-cap" className="mb-1 block text-sm font-medium">
-                  Capital (₹)
+                  Starting Cash (₹)
                 </label>
                 <input
                   id="nv-cap"
@@ -222,7 +222,7 @@ export function NewVentureModal(props: Props) {
             Cancel
           </button>
           <button type="submit" className="btn">
-            {props.mode === "create" ? "Save and load venture" : "Save name"}
+            {props.mode === "create" ? "Save and open idea" : "Save name"}
           </button>
         </div>
       </form>

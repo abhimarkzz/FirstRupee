@@ -19,6 +19,7 @@ import {
   runFirst100OrdersRuin,
   solveMinimumViablePrice,
 } from "@/engine/risk-pricing";
+import { evaluateQuickEconomics } from "@/engine/simulator";
 import { CHART_TOOLTIP_STYLE, count, inr, pct } from "./format";
 
 interface Props {
@@ -52,16 +53,10 @@ export function RiskPricingLab({
   );
 
   const fillPct = Math.min(100, Math.max(0, ((targetMarginPct - 5) / 35) * 100));
-  const baselineMonthlyProfit = useMemo(() => {
-    const delivered =
-      input.expectedMonthlyUnits *
-      (1 -
-        (input.model === "campus_saas" || input.channel === "campus_offline"
-          ? 0
-          : (input.codSharePct / 100) * (input.returnRtoPct / 100) +
-            (1 - input.codSharePct / 100) * Math.min(input.returnRtoPct / 100, 0.035)));
-    return Math.round(delivered * result.trueMarginPerUnitINR);
-  }, [input, result.trueMarginPerUnitINR]);
+  const baselineMonthlyProfit = useMemo(
+    () => Math.round(evaluateQuickEconomics(input).monthlyNetProfitINR),
+    [input]
+  );
 
   const ruinTone =
     ruin.ruinProbabilityPct <= 10
@@ -79,20 +74,26 @@ export function RiskPricingLab({
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-2xl font-bold sm:text-3xl">Risk &amp; Pricing Lab</h1>
+        <h1 className="text-2xl font-bold sm:text-3xl">Risk &amp; Pricing</h1>
         <span className="text-sm text-muted">
-          Deterministic stress-tests for {input.name}
+          Stress-tests and safe pricing for {input.name}
         </span>
       </div>
 
-      {/* Section A: Campus Crisis Stress-Test */}
+      {/* Section A: Stress-Tests */}
       <section aria-labelledby="crisis-h" className="space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="crisis-h" className="text-lg font-bold">
-            Campus crisis stress-test
-          </h2>
+          <div>
+            <h2 id="crisis-h" className="text-lg font-bold">
+              What if business hits a rough patch?
+            </h2>
+            <p className="m-0 text-xs text-muted">
+              Exact rate-card profit if orders drop or costs jump.
+            </p>
+          </div>
           <span className="text-sm text-muted">
-            Baseline profit <span className="num font-semibold">{inr(baselineMonthlyProfit)}/mo</span>
+            Real profit <span className="num font-semibold">{inr(result.trueMarginPerUnitINR)}</span>/order · Normal monthly profit{" "}
+            <span className="num font-semibold">{inr(baselineMonthlyProfit)}/mo</span>
           </span>
         </div>
 
@@ -120,16 +121,16 @@ export function RiskPricingLab({
                     <p className="m-0 text-sm text-muted">{c.shockSummary}</p>
                     <dl className="m-0 grid grid-cols-2 gap-2 border-y border-rule py-2 text-sm">
                       <div>
-                        <dt className="text-xs text-muted">Monthly profit</dt>
+                        <dt className="text-xs text-muted">Profit / month</dt>
                         <dd className={`num m-0 font-bold ${profitTone}`}>
                           {inr(c.monthlyProfitINR)}
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-xs text-muted">Cash runway</dt>
+                        <dt className="text-xs text-muted">Cash lasts</dt>
                         <dd className="num m-0 font-semibold">
                           {c.cashRunwayMonths === null
-                            ? "Profitable"
+                            ? "Stays profitable"
                             : `${c.cashRunwayMonths.toFixed(1)} mo`}
                         </dd>
                       </div>
@@ -137,11 +138,11 @@ export function RiskPricingLab({
                     <p className="m-0 text-xs text-ink">{c.warning}</p>
                     {isOpen && (
                       <div className="rounded-md border border-rule bg-canvas p-2.5 text-xs text-muted">
-                        Profit delta vs. baseline:{" "}
+                        Change vs. normal month:{" "}
                         <span className="num font-semibold text-ink">
                           {inr(c.monthlyProfitINR - baselineMonthlyProfit)}/mo
                         </span>
-                        . Starting capital:{" "}
+                        . Starting cash:{" "}
                         <span className="num font-semibold text-ink">
                           {inr(input.startingCapitalINR)}
                         </span>
@@ -158,7 +159,7 @@ export function RiskPricingLab({
                     onClick={() => setInspectedShock(isOpen ? null : c.id)}
                   >
                     <TrendingDown size={16} aria-hidden="true" />
-                    {isOpen ? "Hide Shock Details" : "Inspect Shock"}
+                    {isOpen ? "Hide Details" : "See Details"}
                   </button>
                 </div>
               </article>
@@ -167,37 +168,42 @@ export function RiskPricingLab({
         </div>
       </section>
 
-      {/* Section B: First-100-Orders Cash Ruin */}
+      {/* Section B: Can Your Cash Survive 100 Orders? */}
       <section className="sheet min-w-0" aria-labelledby="ruin-h">
         <div className="sheet-head">
-          <h2 id="ruin-h">First-100-orders cash ruin simulator</h2>
+          <div>
+            <h2 id="ruin-h">Can your cash survive 100 orders?</h2>
+            <p className="m-0 text-xs text-muted">
+              Probabilistic Range: simulates 1,000 runs from your starting cash.
+            </p>
+          </div>
           <span className="sheet-note">
-            <span className="num">{count(ruin.trials)}</span> order-by-order trials from{" "}
-            <span className="num">{inr(input.startingCapitalINR)}</span> capital
+            <span className="num">{count(ruin.trials)}</span> runs ·{" "}
+            <span className="num">{inr(input.startingCapitalINR)}</span> starting cash
           </span>
         </div>
 
-        <dl className="kpi-grid border-0 border-b border-rule rounded-none" aria-label="Cash ruin figures">
+        <dl className="kpi-grid border-0 border-b border-rule rounded-none" aria-label="Cash survival figures">
           <div className="kpi">
-            <dt>Ruin risk (cash &le; ₹0)</dt>
+            <dt>Chance cash hits ₹0</dt>
             <dd className={`num text-2xl font-bold ${ruinTone}`}>
               {pct(ruin.ruinProbabilityPct, 1)}
             </dd>
           </div>
           <div className="kpi">
-            <dt>Survive to Order 100</dt>
+            <dt>Survive all 100 orders</dt>
             <dd className="num text-2xl font-bold text-ink">
               {pct(ruin.survivalThrough100Pct, 1)}
             </dd>
           </div>
           <div className="kpi">
-            <dt>Median lowest cash dip</dt>
+            <dt>Typical lowest cash point</dt>
             <dd className={`num text-2xl font-bold ${ruin.medianLowestCashINR <= 0 ? "text-red" : "text-ink"}`}>
               {inr(ruin.medianLowestCashINR)}
             </dd>
           </div>
           <div className="kpi">
-            <dt>Danger window</dt>
+            <dt>Riskiest order stage</dt>
             <dd className="num text-lg font-bold text-ink">{ruin.dangerOrderWindow}</dd>
           </div>
         </dl>
@@ -271,19 +277,24 @@ export function RiskPricingLab({
             </ResponsiveContainer>
           </div>
           <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 px-3 pt-1 pb-2 text-[0.8125rem] text-muted">
-            <li><span className="legend-dot" style={{ background: "#047857" }} />P90 upside cash</li>
-            <li><span className="legend-dot" style={{ background: "#1D4ED8" }} />P50 median cash</li>
-            <li><span className="legend-dot" style={{ background: "#B45309" }} />P10 downside cash</li>
-            <li><span className="legend-dot" style={{ background: "#BE123C" }} />₹0 Ruin line</li>
+            <li><span className="legend-dot" style={{ background: "#047857" }} />Best 10% cash path</li>
+            <li><span className="legend-dot" style={{ background: "#1D4ED8" }} />Typical cash path</li>
+            <li><span className="legend-dot" style={{ background: "#B45309" }} />Worst 10% cash path</li>
+            <li><span className="legend-dot" style={{ background: "#BE123C" }} />₹0 Cash Out</li>
           </ul>
         </figure>
       </section>
 
-      {/* Section C: Cliff-Aware Reverse-Pricing Optimizer */}
+      {/* Section C: Lowest Safe Price */}
       <section className="sheet min-w-0" aria-labelledby="rev-h">
         <div className="sheet-head">
-          <h2 id="rev-h">Cliff-aware reverse-pricing optimizer</h2>
-          <span className="sheet-note">Solves minimum viable selling price</span>
+          <div>
+            <h2 id="rev-h">Lowest safe price</h2>
+            <p className="m-0 text-xs text-muted">
+              Finds the lowest price that clears fees and hits your profit target.
+            </p>
+          </div>
+          <span className="sheet-note">Exact 2026 rate-card math</span>
         </div>
 
         <div className="space-y-4 p-4">
@@ -291,7 +302,7 @@ export function RiskPricingLab({
             <div>
               <div className="flex items-baseline justify-between gap-3">
                 <label htmlFor="target-margin-slider" className="font-medium">
-                  Target net margin %
+                  Target profit % after all fees
                 </label>
                 <output htmlFor="target-margin-slider" className="badge num">
                   {targetMarginPct}%
@@ -306,7 +317,7 @@ export function RiskPricingLab({
                 step={1}
                 value={targetMarginPct}
                 style={{ ["--fill" as string]: `${fillPct}%` }}
-                aria-valuetext={`${targetMarginPct}% target margin`}
+                aria-valuetext={`${targetMarginPct}% target profit`}
                 onChange={(e) => setTargetMarginPct(Number(e.target.value))}
               />
             </div>
@@ -321,30 +332,30 @@ export function RiskPricingLab({
                 }
               }}
             >
-              Apply Recommended Price <ArrowRight size={16} aria-hidden="true" />
+              Use Recommended Price <ArrowRight size={16} aria-hidden="true" />
             </button>
           </div>
 
           <dl className="m-0 grid grid-cols-1 gap-3 border-t border-rule pt-3 sm:grid-cols-3">
             <div>
-              <dt className="text-xs text-muted">Minimum viable price</dt>
+              <dt className="text-xs text-muted">Lowest safe price</dt>
               <dd className="num m-0 mt-0.5 text-2xl font-bold text-cobalt">
                 {reversePrice.minViablePriceINR !== null
                   ? inr(reversePrice.minViablePriceINR)
-                  : "Unachievable (≤₹50,000)"}
+                  : "Not possible (≤₹50,000)"}
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-muted">Resulting true margin</dt>
+              <dt className="text-xs text-muted">Real profit at this price</dt>
               <dd className="num m-0 mt-0.5 text-xl font-bold">
                 {pct(reversePrice.resultingMarginPct, 1)}
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-muted">Break-even at solved price</dt>
+              <dt className="text-xs text-muted">Sales to break even</dt>
               <dd className="num m-0 mt-0.5 text-xl font-bold">
                 {reversePrice.breakEvenUnits !== null
-                  ? `${count(reversePrice.breakEvenUnits)} units`
+                  ? `${count(reversePrice.breakEvenUnits)} orders`
                   : "Unreachable"}
               </dd>
             </div>
@@ -359,10 +370,15 @@ export function RiskPricingLab({
         </div>
       </section>
 
-      {/* Section D: Bulk Stock vs. UPI Pre-Order Comparator */}
+      {/* Section D: Buy Stock Upfront vs. Take Pre-Orders */}
       <section className="sheet min-w-0" aria-labelledby="cmp-h">
         <div className="sheet-head">
-          <h2 id="cmp-h">Bulk stock vs. UPI pre-order comparator</h2>
+          <div>
+            <h2 id="cmp-h">Buy stock upfront vs. take pre-orders</h2>
+            <p className="m-0 text-xs text-muted">
+              Compares buying bulk stock early vs collecting UPI pre-orders first.
+            </p>
+          </div>
           <span className="sheet-note">
             Cash saved: <span className="num font-semibold text-safe">{inr(comparison.cashSavedINR)}</span>
           </span>
@@ -371,29 +387,29 @@ export function RiskPricingLab({
         <div className="table-wrap">
           <table className="ledger">
             <caption className="sr-only">
-              Comparison between upfront bulk stock and a 15-unit zero-inventory UPI pre-order batch
+              Comparison between buying bulk stock upfront and taking 15 paid UPI pre-orders first
             </caption>
             <thead>
               <tr>
-                <th scope="col">Metric</th>
+                <th scope="col">What changes</th>
                 <th scope="col" className="text-right">
-                  Bulk stock (<span className="num">{count(comparison.bulkUnits)}</span> units)
+                  Buy bulk stock (<span className="num">{count(comparison.bulkUnits)}</span> units)
                 </th>
                 <th scope="col" className="text-right">
-                  UPI pre-order (<span className="num">{count(comparison.preOrderUnits)}</span> units)
+                  Take UPI pre-orders (<span className="num">{count(comparison.preOrderUnits)}</span> orders)
                 </th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <th scope="row" className="font-medium">Cash at risk upfront</th>
+                <th scope="row" className="font-medium">Upfront cash at risk</th>
                 <td className="num text-right text-red">{inr(comparison.bulkCashAtRiskINR)}</td>
                 <td className="num text-right font-semibold text-safe">
                   {inr(comparison.preOrderCashAtRiskINR)}
                 </td>
               </tr>
               <tr>
-                <th scope="row" className="font-medium">Worst-case downside loss (P10)</th>
+                <th scope="row" className="font-medium">Bad-month loss risk</th>
                 <td className="num text-right">{inr(comparison.bulkMaxLossINR)}</td>
                 <td className="num text-right font-semibold">{inr(comparison.preOrderMaxLossINR)}</td>
               </tr>
@@ -411,7 +427,7 @@ export function RiskPricingLab({
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule p-4">
           <p className="m-0 text-sm text-muted">
-            Zero-inventory UPI pre-order eliminates COD RTO and caps upfront ad spend at{" "}
+            UPI pre-orders skip COD returns and cap ads at{" "}
             <span className="num">₹5,000</span>, saving{" "}
             <span className="num font-semibold text-safe">{inr(comparison.cashSavedINR)}</span> upfront.
           </p>

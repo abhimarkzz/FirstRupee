@@ -11,8 +11,13 @@ import type {
 } from "@/types/contracts";
 import {
   AMAZON_IN_BENCHMARKS,
+  FOOD_AGGREGATOR_BENCHMARKS,
   INDIA_RTO_BENCHMARKS,
+  META_ADS_BENCHMARKS,
   RAZORPAY_BENCHMARKS,
+  SHIPROCKET_BENCHMARKS,
+  computeFoodAggregatorPayout,
+  getAmazonClosingFeeINR,
 } from "../data/benchmarks-2026";
 
 function finiteNonNeg(value: number): number {
@@ -29,13 +34,22 @@ function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-interface SanitizedInput extends VentureInput {
+function formatInrSimple(value: number): string {
+  const rounded = Math.round(value * 100) / 100;
+  const abs = Math.abs(rounded);
+  const formatted = Number.isInteger(abs)
+    ? abs.toLocaleString("en-IN")
+    : abs.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return rounded < 0 ? `−₹${formatted}` : `₹${formatted}`;
+}
+
+export interface SanitizedVentureInput extends VentureInput {
   codSharePct: number;
   returnRtoPct: number;
   wastagePct: number;
 }
 
-function sanitizeInput(input: VentureInput): SanitizedInput {
+export function sanitizeVentureInput(input: VentureInput): SanitizedVentureInput {
   return {
     ...input,
     sellingPriceINR: finiteNonNeg(input.sellingPriceINR),
@@ -53,66 +67,214 @@ function sanitizeInput(input: VentureInput): SanitizedInput {
   };
 }
 
-function isPhysicalShippingModel(input: SanitizedInput): boolean {
-  if (input.model === "campus_saas") return false;
-  if (input.channel === "campus_offline") return false;
+function usesCourierShipping(input: SanitizedVentureInput): boolean {
+  if (input.model === "campus_saas" || input.model === "cloud_kitchen") {
+    return false;
+  }
+  if (input.channel === "campus_offline" || input.channel === "food_aggregator") {
+    return false;
+  }
   return true;
 }
 
-function computeAmazonFeesPerUnit(priceINR: number): {
+export function getAmazonReferralRate(
+  priceINR: number,
+  model: VentureInput["model"]
+): number {
+  if (priceINR <= AMAZON_IN_BENCHMARKS.priceCliffThresholdINR) {
+    return AMAZON_IN_BENCHMARKS.referralRateAtOrBelowThreshold;
+  }
+  return model === "d2c_apparel" || model === "social_thrift"
+    ? AMAZON_IN_BENCHMARKS.apparelReferralRateAboveThreshold
+    : AMAZON_IN_BENCHMARKS.generalReferralRateAboveThreshold;
+}
+
+export function computeAmazonFeesPerUnit(
+  priceINR: number,
+  model: VentureInput["model"],
+  annualGrossSalesINR: number
+): {
+  referralRate: number;
   referralFee: number;
   closingFee: number;
   weightHandling: number;
   gstOnFees: number;
   totalFeeWithGst: number;
-  tcsTdsLockup: number;
+  tcsINR: number;
+  tdsINR: number;
+  cashLockup: number;
 } {
   if (priceINR <= 0) {
     return {
+      referralRate: 0,
       referralFee: 0,
       closingFee: 0,
       weightHandling: 0,
       gstOnFees: 0,
       totalFeeWithGst: 0,
-      tcsTdsLockup: 0,
+      tcsINR: 0,
+      tdsINR: 0,
+      cashLockup: 0,
     };
   }
-  const referralRate =
-    priceINR <= AMAZON_IN_BENCHMARKS.priceCliffThresholdINR
-      ? AMAZON_IN_BENCHMARKS.referralRateAtOrBelowThreshold
-      : AMAZON_IN_BENCHMARKS.referralRateAboveThreshold;
+  const referralRate = getAmazonReferralRate(priceINR, model);
   const referralFee = priceINR * referralRate;
-  const closingFee = AMAZON_IN_BENCHMARKS.closingFeeINR;
-  const weightHandling = AMAZON_IN_BENCHMARKS.weightHandlingFeeINR;
+  const closingFee = getAmazonClosingFeeINR(priceINR);
+  const weightHandling = AMAZON_IN_BENCHMARKS.weightHandlingRegionalINR;
   const baseFees = referralFee + closingFee + weightHandling;
   const gstOnFees = baseFees * AMAZON_IN_BENCHMARKS.gstOnFeesRate;
   const totalFeeWithGst = baseFees + gstOnFees;
-  const tcsTdsLockup =
-    priceINR * (AMAZON_IN_BENCHMARKS.tcsRate + AMAZON_IN_BENCHMARKS.tdsRate);
+
+  const tcsINR = priceINR * AMAZON_IN_BENCHMARKS.tcsRate;
+  const tdsINR =
+    annualGrossSalesINR > AMAZON_IN_BENCHMARKS.tdsAnnualTurnoverThresholdINR
+      ? priceINR * AMAZON_IN_BENCHMARKS.tdsRate
+      : 0;
+  const cashLockup = tcsINR + tdsINR;
+
   return {
+    referralRate,
     referralFee,
     closingFee,
     weightHandling,
     gstOnFees,
     totalFeeWithGst,
-    tcsTdsLockup,
+    tcsINR,
+    tdsINR,
+    cashLockup,
   };
 }
 
-function computeEffectiveRtoRate(input: SanitizedInput): number {
-  if (input.model === "campus_saas" || input.channel === "campus_offline") {
+export function computeEffectiveRtoRate(
+  input: SanitizedVentureInput,
+  codRtoOverride?: number
+): number {
+  if (
+    input.model === "campus_saas" ||
+    input.channel === "campus_offline" ||
+    input.channel === "food_aggregator"
+  ) {
     return 0;
   }
   const codShare = input.codSharePct / 100;
-  const codRto = input.returnRtoPct / 100;
-  const prepaidRto = Math.min(codRto, INDIA_RTO_BENCHMARKS.prepaidRtoPct / 100);
-  return clamp(codShare * codRto + (1 - codShare) * prepaidRto, 0, 0.85);
+  const prepaidShare = 1 - codShare;
+  const codRto = codRtoOverride !== undefined ? codRtoOverride : input.returnRtoPct / 100;
+  const prepaidBenchmarkPct =
+    input.channel === "amazon_in"
+      ? INDIA_RTO_BENCHMARKS.marketplacePrepaidRtoPct
+      : INDIA_RTO_BENCHMARKS.d2cPrepaidRtoPct;
+  const prepaidRto = Math.min(codRto, prepaidBenchmarkPct / 100);
+  return clamp(codShare * codRto + prepaidShare * prepaidRto, 0, 0.85);
+}
+
+export interface ChannelOrderCostProfile {
+  outboundShipping: number;
+  pgFee: number;
+  pgNote: string;
+  marketplaceFee: number;
+  marketplaceNote: string;
+  marketplaceLabel: string;
+  shippingCodGst: number;
+  shippingCodGstNote: string;
+  cashLockup: number;
+  adGstMultiplier: number;
+  rtoLogisticsBase: number;
+}
+
+export function computeChannelOrderCostProfile(
+  input: SanitizedVentureInput
+): ChannelOrderCostProfile {
+  const price = input.sellingPriceINR;
+  const packaging = input.packagingCostINR;
+  const codShare = input.codSharePct / 100;
+  const prepaidShare = 1 - codShare;
+  const courierShipped = usesCourierShipping(input);
+
+  const outboundShipping =
+    input.channel === "amazon_in" || !courierShipped
+      ? 0
+      : SHIPROCKET_BENCHMARKS.baseFreight500gINR;
+
+  let pgFee = 0;
+  let pgNote = `${RAZORPAY_BENCHMARKS.source} (₹0 fee on direct UPI QR)`;
+  if (input.channel === "d2c_website") {
+    pgFee = price * prepaidShare * RAZORPAY_BENCHMARKS.pgEffectiveFeeRate;
+    pgNote = `${RAZORPAY_BENCHMARKS.source} (2% + 18% GST = 2.36% on ${(prepaidShare * 100).toFixed(0)}% prepaid)`;
+  } else if (input.channel === "food_aggregator") {
+    pgFee = 0;
+    pgNote = "Included inside Zomato / Swiggy fee below";
+  } else if (input.channel === "amazon_in") {
+    pgFee = 0;
+    pgNote = "Included inside Amazon.in closing fee";
+  } else if (input.channel === "instagram_dm") {
+    pgFee = 0;
+    pgNote = `${RAZORPAY_BENCHMARKS.source} (₹0 fee via direct UPI QR on DMs)`;
+  }
+
+  let marketplaceFee = 0;
+  let marketplaceLabel = "Platform fee + GST";
+  let marketplaceNote = "No platform fee on this sales channel";
+  let cashLockup = 0;
+
+  if (input.channel === "amazon_in" && price > 0) {
+    const annualGross = price * input.expectedMonthlyUnits * 12;
+    const amz = computeAmazonFeesPerUnit(price, input.model, annualGross);
+    marketplaceFee = amz.totalFeeWithGst;
+    cashLockup = amz.cashLockup;
+    marketplaceLabel = "Amazon.in fees + 18% GST";
+    marketplaceNote = `${AMAZON_IN_BENCHMARKS.source} (${Math.round(amz.referralRate * 100)}% referral + ₹${amz.closingFee} closing + ₹${amz.weightHandling} weight + 18% GST)`;
+  } else if (input.channel === "food_aggregator" && price > 0) {
+    const agg = computeFoodAggregatorPayout(price, packaging);
+    marketplaceFee = agg.totalFeeWithGstINR;
+    marketplaceLabel = "Zomato / Swiggy fee + 18% GST";
+    marketplaceNote = `${FOOD_AGGREGATOR_BENCHMARKS.source} (25% + 2% + 18% GST on ${formatInrSimple(agg.grossOrderINR)} -> ${formatInrSimple(agg.netPayoutINR)} / ${agg.netPayoutPct.toFixed(1)}% bank payout)`;
+  }
+
+  let shippingCodGst = 0;
+  let shippingCodGstNote = "No courier GST or COD fee on this channel";
+  if (outboundShipping > 0) {
+    const forwardGst = outboundShipping * SHIPROCKET_BENCHMARKS.gstRate;
+    const usesShiprocketCod =
+      input.channel === "d2c_website" || input.channel === "instagram_dm";
+    const codCourierFeeWithGst = usesShiprocketCod
+      ? codShare *
+        Math.max(SHIPROCKET_BENCHMARKS.codMinFeeINR, price * SHIPROCKET_BENCHMARKS.codPctRate) *
+        (1 + SHIPROCKET_BENCHMARKS.gstRate)
+      : 0;
+    shippingCodGst = forwardGst + codCourierFeeWithGst;
+    shippingCodGstNote = usesShiprocketCod
+      ? `${SHIPROCKET_BENCHMARKS.source} (18% freight GST + ₹36 or 2% COD fee with GST)`
+      : `${SHIPROCKET_BENCHMARKS.source} (18% GST on ₹45 delivery freight)`;
+  }
+
+  const forwardWithGst =
+    SHIPROCKET_BENCHMARKS.baseFreight500gINR * (1 + SHIPROCKET_BENCHMARKS.gstRate);
+  const rtoLogisticsBase = courierShipped
+    ? forwardWithGst * 2 +
+      SHIPROCKET_BENCHMARKS.rtoPackagingINR +
+      SHIPROCKET_BENCHMARKS.rtoHandlingINR
+    : SHIPROCKET_BENCHMARKS.rtoPackagingINR + SHIPROCKET_BENCHMARKS.rtoHandlingINR;
+
+  return {
+    outboundShipping,
+    pgFee,
+    pgNote,
+    marketplaceFee,
+    marketplaceNote,
+    marketplaceLabel,
+    shippingCodGst,
+    shippingCodGstNote,
+    cashLockup,
+    adGstMultiplier: input.gstRegistered ? 1 : 1 + META_ADS_BENCHMARKS.gstRate,
+    rtoLogisticsBase,
+  };
 }
 
 interface UnitEconomicsSnapshot {
   naiveMarginPerUnitINR: number;
   trueMarginPerUnitINR: number;
   trueMarginPct: number;
+  cashLockupPerUnitINR: number;
   totalHiddenCostPerUnitINR: number;
   breakEvenUnits: number | null;
   monthsToBreakEven: number;
@@ -122,7 +284,7 @@ interface UnitEconomicsSnapshot {
   breakdown: CostBreakdownItem[];
 }
 
-function computeUnitEconomics(input: SanitizedInput): UnitEconomicsSnapshot {
+function computeUnitEconomics(input: SanitizedVentureInput): UnitEconomicsSnapshot {
   const price = input.sellingPriceINR;
   const pct = (cost: number): number =>
     price > 0 ? round2((cost / price) * 100) : 0;
@@ -132,51 +294,23 @@ function computeUnitEconomics(input: SanitizedInput): UnitEconomicsSnapshot {
   const deliveredUnits = orderedUnits * (1 - effectiveRtoRate);
   const allocationDenominator = deliveredUnits > 0 ? deliveredUnits : 1;
 
-  // Obvious costs
   const rawMaterial = input.rawMaterialCostINR;
   const packaging = input.packagingCostINR;
-  const outboundShipping =
-    input.channel === "amazon_in" || !isPhysicalShippingModel(input)
-      ? 0
-      : input.model === "cloud_kitchen"
-        ? 0
-        : INDIA_RTO_BENCHMARKS.forwardShippingINR;
+  const profile = computeChannelOrderCostProfile(input);
 
-  // Quiet costs
-  const codShare = input.codSharePct / 100;
-  const prepaidShare = 1 - codShare;
-
-  let pgFee = 0;
-  let pgNote: string = RAZORPAY_BENCHMARKS.source;
-  if (input.channel === "d2c_website") {
-    pgFee = price * prepaidShare * RAZORPAY_BENCHMARKS.pgEffectiveFeeRate;
-    pgNote = `${RAZORPAY_BENCHMARKS.source} (2.36% PG on ${(prepaidShare * 100).toFixed(0)}% prepaid)`;
-  } else if (input.channel === "direct_upi" || input.channel === "campus_offline") {
-    pgFee = 0;
-    pgNote = `${RAZORPAY_BENCHMARKS.source} (0% MDR direct UPI QR)`;
-  } else if (input.channel === "instagram_dm") {
-    pgFee = 0;
-    pgNote = `${RAZORPAY_BENCHMARKS.source} (0% MDR UPI QR on DM orders)`;
-  } else {
-    pgFee = 0;
-    pgNote = "Included in Amazon.in closing fee";
-  }
-
-  let marketplaceFee = 0;
-  let tcsTdsLockup = 0;
-  if (input.channel === "amazon_in" && price > 0) {
-    const amz = computeAmazonFeesPerUnit(price);
-    marketplaceFee = amz.totalFeeWithGst;
-    tcsTdsLockup = amz.tcsTdsLockup;
-  }
+  const outboundShipping = profile.outboundShipping;
+  const outboundNote =
+    input.channel === "amazon_in"
+      ? "Bundled inside Amazon.in shipping weight fee"
+      : input.channel === "food_aggregator"
+        ? "Delivered by Zomato / Swiggy rider"
+        : outboundShipping > 0
+          ? `${SHIPROCKET_BENCHMARKS.source} (₹45 base 500g freight)`
+          : "No courier shipping needed";
 
   const rtoLoadedPerEvent =
     effectiveRtoRate > 0
-      ? INDIA_RTO_BENCHMARKS.forwardShippingINR +
-        INDIA_RTO_BENCHMARKS.reverseShippingINR +
-        INDIA_RTO_BENCHMARKS.rtoPackagingINR +
-        INDIA_RTO_BENCHMARKS.rtoHandlingINR +
-        INDIA_RTO_BENCHMARKS.damagedCogsRate * rawMaterial
+      ? profile.rtoLogisticsBase + SHIPROCKET_BENCHMARKS.damagedCogsRate * rawMaterial
       : 0;
 
   const rtoLossPerDeliveredUnit =
@@ -188,6 +322,12 @@ function computeUnitEconomics(input: SanitizedInput): UnitEconomicsSnapshot {
 
   const cacPerUnit =
     orderedUnits > 0 ? input.marketingSpendMonthlyINR / allocationDenominator : 0;
+  const monthlyAdGst =
+    !input.gstRegistered && input.marketingSpendMonthlyINR > 0
+      ? input.marketingSpendMonthlyINR * META_ADS_BENCHMARKS.gstRate
+      : 0;
+  const adGstPerUnit = orderedUnits > 0 ? monthlyAdGst / allocationDenominator : 0;
+
   const fixedPerUnit =
     orderedUnits > 0 ? input.monthlyFixedCostINR / allocationDenominator : 0;
   const founderMonthlyCost =
@@ -198,11 +338,11 @@ function computeUnitEconomics(input: SanitizedInput): UnitEconomicsSnapshot {
   const breakdown: CostBreakdownItem[] = [
     {
       key: "raw_material",
-      label: "Raw Material / COGS",
+      label: "Product cost",
       category: "obvious",
       perUnitINR: round2(rawMaterial),
       pctOfPrice: pct(rawMaterial),
-      sourceNote: "Founder input COGS per unit",
+      sourceNote: "Cost to make or buy 1 unit",
     },
     {
       key: "packaging",
@@ -210,99 +350,101 @@ function computeUnitEconomics(input: SanitizedInput): UnitEconomicsSnapshot {
       category: "obvious",
       perUnitINR: round2(packaging),
       pctOfPrice: pct(packaging),
-      sourceNote: "Founder input packaging per unit",
+      sourceNote: "Box, bag, tape, and label per unit",
     },
     {
       key: "outbound_shipping",
-      label: "Outbound Forward Shipping",
+      label: "Delivery shipping",
       category: "obvious",
       perUnitINR: round2(outboundShipping),
       pctOfPrice: pct(outboundShipping),
-      sourceNote:
-        input.channel === "amazon_in"
-          ? "Bundled inside Amazon.in weight handling"
-          : `${INDIA_RTO_BENCHMARKS.source} (₹70 forward)`,
+      sourceNote: outboundNote,
     },
     {
       key: "pg_fee",
-      label: "Payment Gateway + 18% GST",
+      label: "Online payment fee",
       category: "quiet",
-      perUnitINR: round2(pgFee),
-      pctOfPrice: pct(pgFee),
-      sourceNote: pgNote,
+      perUnitINR: round2(profile.pgFee),
+      pctOfPrice: pct(profile.pgFee),
+      sourceNote: profile.pgNote,
+    },
+    {
+      key: "shipping_cod_gst",
+      label: "Delivery GST & COD courier fee",
+      category: "quiet",
+      perUnitINR: round2(profile.shippingCodGst),
+      pctOfPrice: pct(profile.shippingCodGst),
+      sourceNote: profile.shippingCodGstNote,
     },
     {
       key: "marketplace_fee",
-      label: "Amazon.in Referral, Closing & Weight + GST",
+      label: profile.marketplaceLabel,
       category: "quiet",
-      perUnitINR: round2(marketplaceFee),
-      pctOfPrice: pct(marketplaceFee),
-      sourceNote:
-        input.channel === "amazon_in"
-          ? `${AMAZON_IN_BENCHMARKS.source} (${price <= 1000 ? "0%" : "8%"} referral + ₹30 + ₹65 + 18% GST)`
-          : "N/A for non-marketplace channel",
-    },
-    {
-      key: "tcs_tds_lockup",
-      label: "Marketplace TCS (0.5%) + TDS (0.1%) Lockup",
-      category: "quiet",
-      perUnitINR: round2(tcsTdsLockup),
-      pctOfPrice: pct(tcsTdsLockup),
-      sourceNote:
-        input.channel === "amazon_in"
-          ? AMAZON_IN_BENCHMARKS.source
-          : "N/A for non-marketplace channel",
+      perUnitINR: round2(profile.marketplaceFee),
+      pctOfPrice: pct(profile.marketplaceFee),
+      sourceNote: profile.marketplaceNote,
     },
     {
       key: "rto_loss",
-      label: "COD & Prepaid RTO Loaded Loss",
+      label: "Returned-order losses",
       category: "quiet",
       perUnitINR: round2(rtoLossPerDeliveredUnit),
       pctOfPrice: pct(rtoLossPerDeliveredUnit),
-      sourceNote: `${INDIA_RTO_BENCHMARKS.source} (Eff. RTO ${(effectiveRtoRate * 100).toFixed(1)}%)`,
+      sourceNote: `${INDIA_RTO_BENCHMARKS.source} (${(effectiveRtoRate * 100).toFixed(1)}% return rate; two-way shipping + 10% damaged stock)`,
     },
     {
       key: "wastage",
-      label: "Wastage & Spoilage",
+      label: "Damaged or spoiled stock",
       category: "quiet",
       perUnitINR: round2(wastageCost),
       pctOfPrice: pct(wastageCost),
-      sourceNote: `${input.wastagePct.toFixed(1)}% of COGS + packaging`,
+      sourceNote: `${input.wastagePct.toFixed(1)}% of product + packaging cost`,
     },
     {
       key: "cac",
-      label: "Customer Acquisition Cost (CAC)",
+      label: "Ad spend per order",
       category: "quiet",
       perUnitINR: round2(cacPerUnit),
       pctOfPrice: pct(cacPerUnit),
-      sourceNote: "Monthly marketing spend / delivered units",
+      sourceNote: "Monthly ad spend divided by delivered orders",
+    },
+    {
+      key: "ad_gst",
+      label: "GST on ads (18%, no tax credit)",
+      category: "quiet",
+      perUnitINR: round2(adGstPerUnit),
+      pctOfPrice: pct(adGstPerUnit),
+      sourceNote: input.gstRegistered
+        ? `${META_ADS_BENCHMARKS.source} (₹0 extra cost when GST-registered)`
+        : `${META_ADS_BENCHMARKS.source} (+18% GST billed on Meta/Instagram ads without GSTIN)`,
     },
     {
       key: "fixed_overhead",
-      label: "Monthly Fixed Overhead",
+      label: "Monthly fixed costs",
       category: "quiet",
       perUnitINR: round2(fixedPerUnit),
       pctOfPrice: pct(fixedPerUnit),
-      sourceNote: "Monthly fixed cost / delivered units",
+      sourceNote: "Rent, tools, and fixed costs divided by delivered orders",
     },
     {
       key: "founder_opportunity",
-      label: "Unpaid Founder Opportunity Cost",
+      label: "Value of your time",
       category: "quiet",
       perUnitINR: round2(founderCostPerUnit),
       pctOfPrice: pct(founderCostPerUnit),
-      sourceNote: "Founder monthly hours × hourly rate / delivered units",
+      sourceNote: "Your monthly hours × hourly rate divided by delivered orders",
     },
   ];
 
   const obviousCost = rawMaterial + packaging + outboundShipping;
   const hiddenCost =
-    pgFee +
-    marketplaceFee +
-    tcsTdsLockup +
+    profile.pgFee +
+    profile.shippingCodGst +
+    profile.marketplaceFee +
     rtoLossPerDeliveredUnit +
     wastageCost +
     cacPerUnit +
+    adGstPerUnit +
     fixedPerUnit +
     founderCostPerUnit;
 
@@ -310,21 +452,20 @@ function computeUnitEconomics(input: SanitizedInput): UnitEconomicsSnapshot {
   const trueMargin = price - obviousCost - hiddenCost;
   const trueMarginPct = price > 0 ? (trueMargin / price) * 100 : 0;
 
-  // Contribution margin before fixed commitments (fixed + marketing + founder)
   const variableCostPerUnit =
     obviousCost +
-    pgFee +
-    marketplaceFee +
-    tcsTdsLockup +
+    profile.pgFee +
+    profile.shippingCodGst +
+    profile.marketplaceFee +
     rtoLossPerDeliveredUnit +
     wastageCost;
   const unitContribution = price - variableCostPerUnit;
-  // Convert contribution to ordered-unit basis (same unit basis as expectedMonthlyUnits)
   const orderedContributionPerUnit =
     (1 - effectiveRtoRate) * unitContribution;
   const monthlyCommitments =
     input.monthlyFixedCostINR +
     input.marketingSpendMonthlyINR +
+    monthlyAdGst +
     founderMonthlyCost;
 
   let breakEvenUnits: number | null = null;
@@ -351,6 +492,7 @@ function computeUnitEconomics(input: SanitizedInput): UnitEconomicsSnapshot {
     naiveMarginPerUnitINR: round2(naiveMargin),
     trueMarginPerUnitINR: round2(trueMargin),
     trueMarginPct: round2(trueMarginPct),
+    cashLockupPerUnitINR: round2(profile.cashLockup),
     totalHiddenCostPerUnitINR: round2(hiddenCost),
     breakEvenUnits,
     monthsToBreakEven,
@@ -361,39 +503,42 @@ function computeUnitEconomics(input: SanitizedInput): UnitEconomicsSnapshot {
   };
 }
 
-function detectPriceCliff(input: SanitizedInput): PriceCliffWarning {
+function detectPriceCliff(input: SanitizedVentureInput): PriceCliffWarning {
   if (input.channel !== "amazon_in" || input.sellingPriceINR <= 1000) {
     return {
       triggered: false,
-      title: "No Marketplace Price Cliff",
+      title: "No Amazon Fee Jump",
       explanation:
         input.channel === "amazon_in"
-          ? "Selling price is at or below ₹1,000, keeping Amazon.in referral fee at 0%."
-          : "Amazon.in ₹1,000 referral cliff does not apply to this sales channel.",
+          ? "Price is ₹1,000 or less, keeping your Amazon.in referral fee at 0%."
+          : "Amazon.in ₹1,000 fee jump does not apply to this channel.",
       suggestedPriceINR: input.sellingPriceINR,
       netGainPerUnitINR: 0,
     };
   }
 
-  const currentAmz = computeAmazonFeesPerUnit(input.sellingPriceINR);
-  const netAtCurrent =
-    input.sellingPriceINR -
-    currentAmz.totalFeeWithGst -
-    currentAmz.tcsTdsLockup;
+  const annualGrossCurrent = input.sellingPriceINR * input.expectedMonthlyUnits * 12;
+  const currentAmz = computeAmazonFeesPerUnit(
+    input.sellingPriceINR,
+    input.model,
+    annualGrossCurrent
+  );
+  const netAtCurrent = input.sellingPriceINR - currentAmz.totalFeeWithGst;
 
   const cliffPrice = AMAZON_IN_BENCHMARKS.priceCliffThresholdINR - 1; // ₹999
-  const cliffAmz = computeAmazonFeesPerUnit(cliffPrice);
-  const netAt999 =
-    cliffPrice - cliffAmz.totalFeeWithGst - cliffAmz.tcsTdsLockup;
+  const annualGrossCliff = cliffPrice * input.expectedMonthlyUnits * 12;
+  const cliffAmz = computeAmazonFeesPerUnit(cliffPrice, input.model, annualGrossCliff);
+  const netAt999 = cliffPrice - cliffAmz.totalFeeWithGst;
 
   const netGain = netAt999 - netAtCurrent;
   const triggered = netGain > 0;
+  const pctLabel = Math.round(currentAmz.referralRate * 100);
 
   if (!triggered) {
     return {
       triggered: false,
-      title: "Above ₹1,000 Cliff Zone",
-      explanation: `At ₹${input.sellingPriceINR}, higher selling price outweighs the 8% Amazon.in referral fee vs ₹999.`,
+      title: "Above ₹1,000 Fee Jump",
+      explanation: `At ${formatInrSimple(input.sellingPriceINR)}, the higher price outweighs Amazon's ${pctLabel}% referral fee vs ₹999.`,
       suggestedPriceINR: input.sellingPriceINR,
       netGainPerUnitINR: 0,
     };
@@ -401,32 +546,32 @@ function detectPriceCliff(input: SanitizedInput): PriceCliffWarning {
 
   return {
     triggered: true,
-    title: "Amazon.in ₹1,000 Referral Fee Cliff Triggered",
-    explanation: `Pricing at ₹${input.sellingPriceINR} triggers an 8% referral fee (+18% GST). Dropping to ₹999 qualifies for 0% referral fee and nets ₹${netGain.toFixed(2)} MORE per unit.`,
+    title: "Amazon.in ₹1,000 Fee Jump Detected",
+    explanation: `Pricing at ${formatInrSimple(input.sellingPriceINR)} triggers a ${pctLabel}% Amazon fee and ₹${currentAmz.closingFee} closing fee. Dropping to ₹999 unlocks 0% referral fee and leaves ${formatInrSimple(netGain)} MORE per order.`,
     suggestedPriceINR: cliffPrice,
     netGainPerUnitINR: round2(netGain),
   };
 }
 
 function computeFragility(
-  input: SanitizedInput,
+  input: SanitizedVentureInput,
   baseTrueMargin: number
 ): FragilityFactor[] {
   const scenarios: Array<{
-    variable: keyof SanitizedInput;
+    variable: keyof SanitizedVentureInput;
     label: string;
     adverseDelta: number;
     favorableDelta: number;
   }> = [
     {
       variable: "returnRtoPct",
-      label: "RTO Return Rate (±25%)",
+      label: "Returned Orders (±25%)",
       adverseDelta: 0.25,
       favorableDelta: -0.25,
     },
     {
       variable: "marketingSpendMonthlyINR",
-      label: "Marketing / CAC (±25%)",
+      label: "Monthly Ads (±25%)",
       adverseDelta: 0.25,
       favorableDelta: -0.25,
     },
@@ -438,19 +583,19 @@ function computeFragility(
     },
     {
       variable: "rawMaterialCostINR",
-      label: "Raw Material COGS (±25%)",
+      label: "Product Cost (±25%)",
       adverseDelta: 0.25,
       favorableDelta: -0.25,
     },
     {
       variable: "wastagePct",
-      label: "Wastage & Spoilage (±25%)",
+      label: "Spoiled or Damaged Stock (±25%)",
       adverseDelta: 0.25,
       favorableDelta: -0.25,
     },
     {
       variable: "monthlyFixedCostINR",
-      label: "Monthly Fixed Costs (±25%)",
+      label: "Fixed Monthly Costs (±25%)",
       adverseDelta: 0.25,
       favorableDelta: -0.25,
     },
@@ -458,11 +603,11 @@ function computeFragility(
 
   const factors: FragilityFactor[] = scenarios.map((s) => {
     const baseVal = input[s.variable] as number;
-    const adverseInput = sanitizeInput({
+    const adverseInput = sanitizeVentureInput({
       ...input,
       [s.variable]: baseVal * (1 + s.adverseDelta),
     });
-    const favorableInput = sanitizeInput({
+    const favorableInput = sanitizeVentureInput({
       ...input,
       [s.variable]: baseVal * (1 + s.favorableDelta),
     });
@@ -496,7 +641,6 @@ function computeFragility(
   return factors;
 }
 
-// Deterministic Mulberry32 PRNG
 function createSeededRng(seed: number): () => number {
   let state = seed >>> 0;
   return () => {
@@ -507,7 +651,7 @@ function createSeededRng(seed: number): () => number {
   };
 }
 
-function hashInputSeed(input: SanitizedInput): number {
+function hashInputSeed(input: SanitizedVentureInput): number {
   let h = 2166136261;
   const nums = [
     input.sellingPriceINR,
@@ -527,7 +671,7 @@ function hashInputSeed(input: SanitizedInput): number {
   return h >>> 0;
 }
 
-function runMonteCarlo(input: SanitizedInput): MonteCarloResult {
+function runMonteCarlo(input: SanitizedVentureInput): MonteCarloResult {
   const trials = 2000;
   const rng = createSeededRng(hashInputSeed(input));
   const profits = new Float64Array(trials);
@@ -540,31 +684,14 @@ function runMonteCarlo(input: SanitizedInput): MonteCarloResult {
   const fixedCost = input.monthlyFixedCostINR;
   const founderCost = input.founderHoursMonthly * input.founderHourlyRateINR;
   const wastageRate = input.wastagePct / 100;
-  const codShare = input.codSharePct / 100;
-  const prepaidShare = 1 - codShare;
-  const physical = isPhysicalShippingModel(input);
-  const outboundShip =
-    input.channel === "amazon_in" || !physical || input.model === "cloud_kitchen"
-      ? 0
-      : INDIA_RTO_BENCHMARKS.forwardShippingINR;
 
-  let pgPerUnit = 0;
-  if (input.channel === "d2c_website") {
-    pgPerUnit = price * prepaidShare * RAZORPAY_BENCHMARKS.pgEffectiveFeeRate;
-  }
-
-  let amazonCostPerUnit = 0;
-  if (input.channel === "amazon_in" && price > 0) {
-    const amz = computeAmazonFeesPerUnit(price);
-    amazonCostPerUnit = amz.totalFeeWithGst + amz.tcsTdsLockup;
-  }
+  const profile = computeChannelOrderCostProfile(input);
 
   let profitableCount = 0;
   let minProfit = Infinity;
   let maxProfit = -Infinity;
 
   for (let i = 0; i < trials; i++) {
-    // Two pairs of Box-Muller standard normals
     const u1 = Math.max(1e-7, rng());
     const u2 = rng();
     const r1 = Math.sqrt(-2 * Math.log(u1));
@@ -581,33 +708,27 @@ function runMonteCarlo(input: SanitizedInput): MonteCarloResult {
 
     const simUnits = Math.max(0, baseUnits * (1 + 0.22 * zDemand));
     const simCogs = Math.max(0, baseCogs * (1 + 0.12 * zCogs));
-    const simMarketing = Math.max(0, baseMarketing * (1 + 0.2 * zCac));
+    const simMarketing =
+      Math.max(0, baseMarketing * (1 + 0.2 * zCac)) * profile.adGstMultiplier;
 
-    let effRto = 0;
-    if (input.model !== "campus_saas" && input.channel !== "campus_offline") {
-      const simCodRto = clamp((input.returnRtoPct / 100) * (1 + 0.25 * zRto), 0, 0.85);
-      const prepaidRto = Math.min(simCodRto, INDIA_RTO_BENCHMARKS.prepaidRtoPct / 100);
-      effRto = clamp(codShare * simCodRto + prepaidShare * prepaidRto, 0, 0.85);
-    }
+    const simCodRto = clamp((input.returnRtoPct / 100) * (1 + 0.25 * zRto), 0, 0.85);
+    const effRto = computeEffectiveRtoRate(input, simCodRto);
 
     const delivered = simUnits * (1 - effRto);
     const rtoEvents = simUnits * effRto;
     const rtoLoadedPerEvent =
       effRto > 0
-        ? INDIA_RTO_BENCHMARKS.forwardShippingINR +
-          INDIA_RTO_BENCHMARKS.reverseShippingINR +
-          INDIA_RTO_BENCHMARKS.rtoPackagingINR +
-          INDIA_RTO_BENCHMARKS.rtoHandlingINR +
-          INDIA_RTO_BENCHMARKS.damagedCogsRate * simCogs
+        ? profile.rtoLogisticsBase + SHIPROCKET_BENCHMARKS.damagedCogsRate * simCogs
         : 0;
 
     const wastagePerUnit = wastageRate * (simCogs + packaging);
     const variablePerDelivered =
       simCogs +
       packaging +
-      outboundShip +
-      pgPerUnit +
-      amazonCostPerUnit +
+      profile.outboundShipping +
+      profile.pgFee +
+      profile.shippingCodGst +
+      profile.marketplaceFee +
       wastagePerUnit;
 
     const monthlyProfit =
@@ -659,21 +780,20 @@ function runMonteCarlo(input: SanitizedInput): MonteCarloResult {
 }
 
 function computeReadiness(
-  input: SanitizedInput,
+  input: SanitizedVentureInput,
   econ: UnitEconomicsSnapshot,
   mc: MonteCarloResult,
   completedMilestones: number
 ): ReadinessBreakdown {
-  // 1. Margin score (0..30): 0% or below -> 0, 25%+ true margin -> 30
   const marginScore = round2(clamp((econ.trueMarginPct / 25) * 30, 0, 30));
-
-  // 2. Resilience score (0..25): Monte Carlo profit probability
   const resilienceScore = round2(clamp((mc.profitProbabilityPct / 100) * 25, 0, 25));
 
-  // 3. Runway & Break-even score (0..20)
+  const adSpendWithGst =
+    input.marketingSpendMonthlyINR *
+    (input.gstRegistered ? 1 : 1 + META_ADS_BENCHMARKS.gstRate);
   const monthlyCashOutflow =
     input.monthlyFixedCostINR +
-    input.marketingSpendMonthlyINR +
+    adSpendWithGst +
     input.expectedMonthlyUnits * (input.rawMaterialCostINR + input.packagingCostINR);
   const runwayMonths =
     monthlyCashOutflow > 0 ? input.startingCapitalINR / monthlyCashOutflow : 3;
@@ -687,7 +807,6 @@ function computeReadiness(
   }
   const runwayScore = round2(runwayComponent + breakEvenComponent);
 
-  // 4. Validation score (0..25): completed milestones out of 8
   const validationScore = round2(clamp(completedMilestones / 8, 0, 1) * 25);
 
   const totalScore = Math.round(
@@ -712,7 +831,7 @@ function computeReadiness(
 }
 
 function generateMentorFixes(
-  input: SanitizedInput,
+  input: SanitizedVentureInput,
   baseEcon: UnitEconomicsSnapshot,
   baseMc: MonteCarloResult,
   priceCliff: PriceCliffWarning
@@ -725,24 +844,29 @@ function generateMentorFixes(
   }> = [];
 
   if (priceCliff.triggered) {
+    const pctLabel = Math.round(
+      getAmazonReferralRate(input.sellingPriceINR, input.model) * 100
+    );
     candidates.push({
       id: "fix-price-cliff",
-      title: "Drop Price to ₹999 (Escape Amazon 8% Cliff)",
+      title: `Drop Price to ₹999 (Save ₹${Math.round(priceCliff.netGainPerUnitINR)}/order)`,
       action:
-        "Lower listing price from ₹" +
-        input.sellingPriceINR +
-        " to ₹999 to qualify for Amazon.in's 0% referral fee slab.",
+        "Lower price from ₹" +
+        Math.round(input.sellingPriceINR) +
+        " to ₹999 so Amazon.in charges 0% referral fee instead of " +
+        pctLabel +
+        "%.",
       patchedFields: { sellingPriceINR: 999 },
     });
   } else {
     const liftedPrice = Math.max(1, Math.round(input.sellingPriceINR * 1.1));
     candidates.push({
       id: "fix-value-pricing",
-      title: "Bundle & Lift Price by 10%",
+      title: "Raise Price by 10% with a Small Bonus",
       action:
-        "Add a low-cost value add-on (sticker/care guide) and raise selling price to ₹" +
+        "Add a low-cost bonus (sticker or care note) and price at ₹" +
         liftedPrice +
-        " to widen unit margin.",
+        " to keep more profit per sale.",
       patchedFields: { sellingPriceINR: liftedPrice },
     });
   }
@@ -751,9 +875,9 @@ function generateMentorFixes(
     const newCod = Math.max(0, input.codSharePct - 35);
     candidates.push({
       id: "fix-cod-to-upi",
-      title: "Shift 35% COD Orders to Prepaid UPI",
+      title: "Move 35% of COD Orders to Prepaid UPI",
       action:
-        "Offer ₹30–₹50 instant UPI discount at checkout and WhatsApp COD confirmation to cut COD share from " +
+        "Offer ₹30–₹50 off for paying online via UPI to cut Cash on Delivery from " +
         input.codSharePct +
         "% to " +
         newCod +
@@ -764,9 +888,9 @@ function generateMentorFixes(
     const reducedWastage = round2(Math.max(0, input.wastagePct * 0.5));
     candidates.push({
       id: "fix-wastage-lean",
-      title: "Halve Wastage via Made-to-Order Batches",
+      title: "Cut Stock Waste in Half with Small Batches",
       action:
-        "Switch to pre-order batching on campus to cut wastage/spoilage from " +
+        "Make items to order in small batches to cut spoiled/damaged stock from " +
         input.wastagePct +
         "% to " +
         reducedWastage +
@@ -778,16 +902,16 @@ function generateMentorFixes(
   const halvedMarketing = Math.round(input.marketingSpendMonthlyINR * 0.5);
   candidates.push({
     id: "fix-campus-cac",
-    title: "Cut Paid Ads 50% via Campus WhatsApp & Referrals",
+    title: "Cut Paid Ads 50% Using Campus Referrals",
     action:
-      "Replace paid ads with hostel WhatsApp broadcast lists, club ambassadors, and peer referrals to cut ad spend to ₹" +
+      "Use hostel WhatsApp groups and student referrals instead of paid ads to lower ad spend to ₹" +
       halvedMarketing +
       "/mo.",
     patchedFields: { marketingSpendMonthlyINR: halvedMarketing },
   });
 
   return candidates.map((c) => {
-    const patchedInput = sanitizeInput({ ...input, ...c.patchedFields });
+    const patchedInput = sanitizeVentureInput({ ...input, ...c.patchedFields });
     const patchedEcon = computeUnitEconomics(patchedInput);
     const patchedMc = runMonteCarlo(patchedInput);
     return {
@@ -809,18 +933,20 @@ export function evaluateQuickEconomics(input: VentureInput): {
   naiveMarginPerUnitINR: number;
   trueMarginPerUnitINR: number;
   trueMarginPct: number;
+  cashLockupPerUnitINR: number;
   breakEvenUnits: number | null;
   monthsToBreakEven: number;
   totalHiddenCostPerUnitINR: number;
   monthlyNetProfitINR: number;
   effectiveRtoRate: number;
 } {
-  const clean = sanitizeInput(input);
+  const clean = sanitizeVentureInput(input);
   const econ = computeUnitEconomics(clean);
   return {
     naiveMarginPerUnitINR: econ.naiveMarginPerUnitINR,
     trueMarginPerUnitINR: econ.trueMarginPerUnitINR,
     trueMarginPct: econ.trueMarginPct,
+    cashLockupPerUnitINR: econ.cashLockupPerUnitINR,
     breakEvenUnits: econ.breakEvenUnits,
     monthsToBreakEven: econ.monthsToBreakEven,
     totalHiddenCostPerUnitINR: econ.totalHiddenCostPerUnitINR,
@@ -833,7 +959,7 @@ export function runSimulation(
   input: VentureInput,
   completedMilestones = 0
 ): SimulationResult {
-  const clean = sanitizeInput(input);
+  const clean = sanitizeVentureInput(input);
   const econ = computeUnitEconomics(clean);
   const priceCliff = detectPriceCliff(clean);
   const fragility = computeFragility(clean, econ.trueMarginPerUnitINR);
@@ -845,6 +971,7 @@ export function runSimulation(
     naiveMarginPerUnitINR: econ.naiveMarginPerUnitINR,
     trueMarginPerUnitINR: econ.trueMarginPerUnitINR,
     trueMarginPct: econ.trueMarginPct,
+    cashLockupPerUnitINR: econ.cashLockupPerUnitINR,
     breakEvenUnits: econ.breakEvenUnits,
     monthsToBreakEven: econ.monthsToBreakEven,
     totalHiddenCostPerUnitINR: econ.totalHiddenCostPerUnitINR,

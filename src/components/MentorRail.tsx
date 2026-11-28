@@ -16,9 +16,9 @@ interface Msg {
 }
 
 const STARTERS = [
-  "What breaks my venture first?",
+  "What could lose me money first?",
   "How do I get Customer #1 with ₹0 ads?",
-  "Is my price trapped by fees?",
+  "Are platform fees eating too much of my price?",
 ];
 
 export function MentorRail({ input, result }: { input: VentureInput; result: SimulationResult }) {
@@ -63,11 +63,11 @@ export function MentorRail({ input, result }: { input: VentureInput; result: Sim
   }
 
   return (
-    <aside aria-label="Socratic Mentor" className={`rail ${open ? "rail-open" : "rail-closed"}`}>
+    <aside aria-label="Business Mentor" className={`rail ${open ? "rail-open" : "rail-closed"}`}>
       <div className="rail-head">
         {open && (
           <h2 className="flex items-center gap-2 text-[1.0625rem] font-semibold">
-            <Sparkles size={18} aria-hidden="true" /> Socratic Mentor
+            <Sparkles size={18} aria-hidden="true" /> Business Mentor
           </h2>
         )}
         <button type="button" className="icon-btn" aria-expanded={open} aria-controls="mentor-body" aria-label={open ? "Collapse mentor panel" : "Expand mentor panel"} onClick={() => setOpen((o) => !o)}>
@@ -77,7 +77,7 @@ export function MentorRail({ input, result }: { input: VentureInput; result: Sim
 
       <div id="mentor-body" hidden={!open} className="flex min-h-0 flex-1 flex-col">
         <p className="px-4 pt-3 text-sm text-muted">
-          Grounded in your current numbers: true margin <span className="num">{inr(result.trueMarginPerUnitINR)}</span> per unit, readiness <span className="num">{result.readiness.totalScore}</span>.
+          Based on your numbers: real profit <span className="num">{inr(result.trueMarginPerUnitINR)}</span>/order, Readiness <span className="num">{result.readiness.totalScore}</span>.
         </p>
         <div className="flex flex-col gap-2 p-4">
           {STARTERS.map((q) => (
@@ -109,7 +109,7 @@ export function MentorRail({ input, result }: { input: VentureInput; result: Sim
         </form>
         <div className="px-3 pb-3">
           <button type="button" className="btn btn-quiet w-full" onClick={() => setSources(true)}>
-            <ListChecks size={18} aria-hidden="true" /> Verify Sources
+            <ListChecks size={18} aria-hidden="true" /> See 2026 Rate Cards
           </button>
         </div>
       </div>

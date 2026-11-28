@@ -45,8 +45,8 @@ export function computeDrift(
   }
 
   let status: DriftStatus["status"] = "safe";
-  let alertMessage = `Spend ₹${totalSpentINR} is within your Day-${clampedDay} pro-rated budget (₹${proRatedBudget}).`;
-  let nextAction = "Keep logging every rupee spent and focus on your next customer conversation.";
+  let alertMessage = `Spent ₹${totalSpentINR} so far — on track with your Day-${clampedDay} plan (₹${proRatedBudget}).`;
+  let nextAction = "Keep logging every rupee you spend and focus on talking to real buyers.";
 
   const overRedlineThreshold =
     proRatedBudget > 0
@@ -55,22 +55,22 @@ export function computeDrift(
 
   if (overRedlineThreshold && totalEarnedINR <= 0) {
     status = "redline";
-    alertMessage = `REDLINE: Spent ₹${totalSpentINR} (>1.3x Day-${clampedDay} budget of ₹${proRatedBudget}) with ₹0 revenue.`;
+    alertMessage = `Overspending Alert: Spent ₹${totalSpentINR} with ₹0 in sales (above your Day-${clampedDay} limit of ₹${proRatedBudget}).`;
     nextAction =
-      "Freeze all discretionary & ad spend immediately. Collect 3 paid pre-orders via UPI QR before spending another rupee.";
+      "Stop ads and extra spending right now. Collect 3 paid pre-orders via UPI QR before spending another rupee.";
   } else if (overRedlineThreshold || driftPct > 30) {
     status = "redline";
-    alertMessage = `REDLINE: Spend is ${driftPct.toFixed(1)}% above your Day-${clampedDay} pro-rated plan (₹${proRatedBudget}).`;
+    alertMessage = `Overspending Alert: Spending is ${driftPct.toFixed(1)}% above your Day-${clampedDay} plan (₹${proRatedBudget}).`;
     nextAction =
-      "Pause inventory restocking and paid ads until weekly revenue covers current variable burn.";
+      "Pause restocking and paid ads until weekly sales cover your weekly costs.";
   } else if (driftPct > 10 || (totalSpentINR > 0 && clampedDay >= 14 && totalEarnedINR <= 0)) {
     status = "watch";
     alertMessage =
       totalEarnedINR <= 0
-        ? `WATCH: Day ${clampedDay} reached with ₹${totalSpentINR} spent and ₹0 revenue.`
-        : `WATCH: Spend is ${driftPct.toFixed(1)}% above pro-rated plan (₹${proRatedBudget}).`;
+        ? `Spending Watch: Day ${clampedDay} reached with ₹${totalSpentINR} spent and ₹0 in sales.`
+        : `Spending Watch: Spending is ${driftPct.toFixed(1)}% above your Day-${clampedDay} plan (₹${proRatedBudget}).`;
     nextAction =
-      "Shift outreach to direct hostel/campus buyers this week and avoid non-essential packaging or ad boosts.";
+      "Sell directly to hostel and campus buyers this week before spending on boxes or ad boosts.";
   }
 
   return {
@@ -90,102 +90,124 @@ export function generateFirstSaleRoadmap(input: VentureInput): MilestoneItem[] {
   const isDigital = input.model === "campus_saas";
   const isDirectUpi = input.channel === "direct_upi";
   const isCampusOffline = input.channel === "campus_offline";
+  const isFoodApp = input.channel === "food_aggregator";
   const usesCourierShipping =
     !isDigital &&
     !isDirectUpi &&
-    !isCampusOffline;
+    !isCampusOffline &&
+    !isFoodApp;
 
   const channelLabel =
     input.channel === "amazon_in"
       ? "Amazon.in / direct UPI pre-test"
       : input.channel === "d2c_website"
-        ? "D2C landing page + UPI checkout"
+        ? "your website + UPI checkout"
         : input.channel === "instagram_dm"
-          ? "Instagram DM + UPI QR"
-          : isCampusOffline
-            ? "Campus stall / hostel table"
-            : "Direct UPI QR + WhatsApp";
+          ? "Instagram DMs + UPI QR"
+          : isFoodApp
+            ? "Zomato / Swiggy menu (plus direct hostel UPI)"
+            : isCampusOffline
+              ? "Campus table / stall"
+              : "Direct UPI QR + WhatsApp";
 
   const week3Fulfillment: MilestoneItem = isDigital
     ? {
         id: "ms-w3-1",
         week: 3,
-        title: "Onboard first 10 paid beta users & log API/infra cost",
-        proofRequired: "10 active user logs + actual per-user infra invoice",
+        title: "Sign up 10 paid beta users & track hosting costs",
+        proofRequired: "10 paid user receipts + actual monthly tool/hosting invoice",
         targetCostINR: Math.round(Math.max(0, input.rawMaterialCostINR * 10)),
         completed: false,
       }
-    : isDirectUpi
+    : isFoodApp
       ? {
           id: "ms-w3-1",
           week: 3,
-          title: "Fulfill first 5 direct UPI orders & track local handoff cost",
-          proofRequired: "5 UPI transaction IDs + actual packaging and handoff receipts",
+          title: "Deliver first 5 meals & check real payout after app fees",
+          proofRequired: "5 order payouts showing Zomato/Swiggy deductions + container cost",
           targetCostINR: Math.round(Math.max(0, (input.rawMaterialCostINR + input.packagingCostINR) * 5)),
           completed: false,
         }
-      : isCampusOffline
+      : isDirectUpi
         ? {
             id: "ms-w3-1",
             week: 3,
-            title: "Run 1 campus pop-up table & fulfill first 5 spot sales",
-            proofRequired: "5 spot payment receipts + actual stall and packaging cost log",
+            title: "Deliver first 5 direct UPI orders & track local costs",
+            proofRequired: "5 UPI payment IDs + actual box and delivery receipts",
             targetCostINR: Math.round(Math.max(0, (input.rawMaterialCostINR + input.packagingCostINR) * 5)),
             completed: false,
           }
-        : {
-            id: "ms-w3-1",
-            week: 3,
-            title: "Fulfill first 5 orders & measure real packaging/shipping cost",
-            proofRequired: "5 delivery confirmations + actual courier/packaging receipts",
-            targetCostINR: Math.round(Math.max(0, (input.rawMaterialCostINR + input.packagingCostINR) * 5)),
-            completed: false,
-          };
+        : isCampusOffline
+          ? {
+              id: "ms-w3-1",
+              week: 3,
+              title: "Run 1 campus pop-up table & make 5 spot sales",
+              proofRequired: "5 spot payment receipts + actual stall and packaging cost log",
+              targetCostINR: Math.round(Math.max(0, (input.rawMaterialCostINR + input.packagingCostINR) * 5)),
+              completed: false,
+            }
+          : {
+              id: "ms-w3-1",
+              week: 3,
+              title: "Deliver first 5 orders & track real shipping + box costs",
+              proofRequired: "5 delivery confirmations + actual courier/packaging receipts",
+              targetCostINR: Math.round(Math.max(0, (input.rawMaterialCostINR + input.packagingCostINR) * 5)),
+              completed: false,
+            };
 
   const week3Audit: MilestoneItem = isDigital
     ? {
         id: "ms-w3-2",
         week: 3,
-        title: "Audit trial-to-paid UPI conversion & Day-7 retention",
-        proofRequired: "Conversion log showing >= 20% trial-to-paid and weekly active usage",
+        title: "Check trial-to-paid UPI signups & Day-7 repeat use",
+        proofRequired: "Log showing >= 20% paid signups and weekly active users",
         targetCostINR: 0,
         completed: false,
       }
-    : isDirectUpi
+    : isFoodApp
       ? {
           id: "ms-w3-2",
           week: 3,
-          title: "Audit repeat WhatsApp orders & instant UPI settlement",
-          proofRequired: "Order log showing 100% UPI QR settlement and zero unpaid holds",
+          title: "Compare app payout (~68%) vs direct hostel UPI repeats",
+          proofRequired: "Order log comparing app bank settlements vs direct WhatsApp repeats",
           targetCostINR: 0,
           completed: false,
         }
-      : isCampusOffline
+      : isDirectUpi
         ? {
             id: "ms-w3-2",
             week: 3,
-            title: "Audit booth footfall-to-buyer conversion & leftover stock",
-            proofRequired: "Tally sheet of visitors vs buyers plus unsold/spoilage count",
+            title: "Check repeat WhatsApp orders & instant UPI payments",
+            proofRequired: "Order log showing 100% UPI QR payments and zero unpaid dues",
             targetCostINR: 0,
             completed: false,
           }
-        : {
-            id: "ms-w3-2",
-            week: 3,
-            title: usesCourierShipping
-              ? "Audit COD vs Prepaid UPI conversion & RTO friction"
-              : "Audit prepaid conversion & fulfillment friction",
-            proofRequired: "Conversion log showing prepaid share >= 60% on initial batch",
-            targetCostINR: 0,
-            completed: false,
-          };
+        : isCampusOffline
+          ? {
+              id: "ms-w3-2",
+              week: 3,
+              title: "Count stall visitors vs buyers & leftover stock",
+              proofRequired: "Tally sheet of visitors vs buyers plus unsold/spoiled count",
+              targetCostINR: 0,
+              completed: false,
+            }
+          : {
+              id: "ms-w3-2",
+              week: 3,
+              title: usesCourierShipping
+                ? "Compare COD vs Prepaid UPI share & returned packages"
+                : "Check prepaid payments & delivery issues",
+              proofRequired: "Order log showing at least 60% prepaid UPI orders",
+              targetCostINR: 0,
+              completed: false,
+            };
 
   return [
     {
       id: "ms-w1-1",
       week: 1,
-      title: `Interview 15 target campus buyers for ${ventureName}`,
-      proofRequired: "15 timestamped buyer pain-point notes + willingness-to-pay quotes",
+      title: `Talk to 15 potential campus buyers for ${ventureName}`,
+      proofRequired: "15 quick buyer notes + price they would actually pay",
       targetCostINR: 0,
       completed: false,
     },
@@ -193,18 +215,18 @@ export function generateFirstSaleRoadmap(input: VentureInput): MilestoneItem[] {
       id: "ms-w1-2",
       week: 1,
       title: isDigital
-        ? "Build clickable 3-screen Figma/Notion prototype"
-        : "Source 3 sample units (zero bulk MOQ)",
+        ? "Build a 3-screen clickable mockup"
+        : "Make or buy 3 sample units (no bulk order yet)",
       proofRequired: isDigital
-        ? "Shareable prototype link tested with 5 classmates"
-        : "Photos + supplier quote sheet for 3 sample units",
+        ? "Shareable mockup link tested with 5 classmates"
+        : "Photos + supplier price quote for 3 sample units",
       targetCostINR: isDigital ? 0 : Math.min(1500, Math.round(Math.max(300, input.rawMaterialCostINR * 3))),
       completed: false,
     },
     {
       id: "ms-w2-1",
       week: 2,
-      title: `Publish ₹${price} offer sheet via ${channelLabel}`,
+      title: `Share ₹${price} offer card via ${channelLabel}`,
       proofRequired: "Live product card / WhatsApp catalog with clear ₹ price & UPI QR",
       targetCostINR: 0,
       completed: false,
@@ -212,8 +234,8 @@ export function generateFirstSaleRoadmap(input: VentureInput): MilestoneItem[] {
     {
       id: "ms-w2-2",
       week: 2,
-      title: "Secure 3 non-friend paid pre-orders (First Rupee)",
-      proofRequired: "3 verified UPI payment screenshots from outside your friend circle",
+      title: "Get 3 paid orders from non-friends (First Rupee)",
+      proofRequired: "3 real UPI payment screenshots outside your friend group",
       targetCostINR: 0,
       completed: false,
     },
@@ -222,16 +244,16 @@ export function generateFirstSaleRoadmap(input: VentureInput): MilestoneItem[] {
     {
       id: "ms-w4-1",
       week: 4,
-      title: "Run 1 zero-budget campus referral loop",
-      proofRequired: "At least 2 repeat or referred orders tracked via referral code",
+      title: "Ask happy buyers to refer 1 friend with a small perk",
+      proofRequired: "At least 2 repeat or referred orders logged",
       targetCostINR: Math.min(500, Math.round(price * 0.1 * 5)),
       completed: false,
     },
     {
       id: "ms-w4-2",
       week: 4,
-      title: "Close Month-1 ledger & verify positive unit contribution",
-      proofRequired: "Reconciled Spend log ledger proving realized unit margin > ₹0",
+      title: "Review Month-1 spending & confirm real profit > ₹0",
+      proofRequired: "Updated Spend log showing real profit per order > ₹0",
       targetCostINR: 0,
       completed: false,
     },

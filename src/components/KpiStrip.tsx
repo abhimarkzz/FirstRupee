@@ -19,15 +19,20 @@ export function KpiStrip({ r, input }: { r: SimulationResult; input: VentureInpu
   return (
     <dl className="kpi-grid" aria-label="Key figures">
       <div className="kpi">
-        <dt>Naive vs true margin / unit</dt>
+        <dt title="Exact 2026 India Rate-Card Math">Expected vs. Real Profit / order</dt>
         <dd>
           <span className="num text-muted line-through decoration-1">{inr(r.naiveMarginPerUnitINR)}</span>
           <span className={`num ml-3 text-2xl font-bold ${marginTone}`}>{inr(r.trueMarginPerUnitINR)}</span>
           <span className={`num ml-2 text-sm ${marginTone}`}>{pct(r.trueMarginPct, 1)}</span>
+          {r.cashLockupPerUnitINR > 0 && (
+            <span className="mt-1 block text-xs text-muted">
+              +{inr(r.cashLockupPerUnitINR)}/order held as refundable Amazon TCS/TDS credit
+            </span>
+          )}
         </dd>
       </div>
       <div className="kpi">
-        <dt>Quiet costs / unit</dt>
+        <dt title="Exact 2026 India Rate-Card Math">Hidden Costs / order</dt>
         <dd>
           <span className="num text-2xl font-bold text-amber">{inr(r.totalHiddenCostPerUnitINR)}</span>
           <span className="num ml-2 text-sm text-muted">
@@ -36,15 +41,15 @@ export function KpiStrip({ r, input }: { r: SimulationResult; input: VentureInpu
         </dd>
       </div>
       <div className="kpi">
-        <dt title="Cash break-even vs Full economic break-even incl. founder time">
-          Break-even units / month
+        <dt title="Orders needed to cover monthly cash bills vs counting your time">
+          Sales to Break Even / month
         </dt>
         <dd>
           {unreachable ? (
             <>
-              <span className="text-lg font-bold text-red">Unreachable at current price</span>
+              <span className="text-lg font-bold text-red">Can&apos;t break even at this price</span>
               <span className="mt-1 block text-xs text-muted">
-                Cash break-even vs Full economic break-even incl. founder time (contribution ≤ ₹0)
+                Every sale loses money before monthly bills (profit ≤ ₹0)
               </span>
             </>
           ) : (
@@ -55,20 +60,20 @@ export function KpiStrip({ r, input }: { r: SimulationResult; input: VentureInpu
               <span className="num ml-2 text-sm text-muted">of {count(input.expectedMonthlyUnits)} planned</span>
               <span
                 className="mt-1 block text-xs text-muted"
-                title="Cash break-even excludes founder hours; full economic break-even includes founder time."
+                title="Sales to cover cash bills vs counting your work hours."
               >
-                Cash break-even: <span className="num">{count(cashBreakEven)}</span> vs Full economic break-even:{" "}
-                <span className="num">{count(breakEven)}</span> incl. founder time
+                Cash bills only: <span className="num">{count(cashBreakEven)}</span> · With your time:{" "}
+                <span className="num">{count(breakEven)}</span>
               </span>
             </>
           )}
         </dd>
       </div>
       <div className="kpi">
-        <dt>Profit probability</dt>
+        <dt title="Probabilistic Range across 2,000 simulated months">Chance of Profit</dt>
         <dd>
           <span className={`num text-2xl font-bold ${probTone}`}>{Math.round(p)}%</span>
-          <span className="num ml-2 text-sm text-muted">{count(r.monteCarlo.trials)} trials</span>
+          <span className="num ml-2 text-sm text-muted">{count(r.monteCarlo.trials)} simulated months</span>
         </dd>
       </div>
     </dl>

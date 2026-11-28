@@ -2,18 +2,19 @@ import type { BusinessModelType, SalesChannel, SpendLogEntry, VentureInput } fro
 
 export const CHANNEL_OPTIONS: { value: SalesChannel; label: string }[] = [
   { value: "direct_upi", label: "Direct UPI" },
-  { value: "d2c_website", label: "Own website" },
+  { value: "d2c_website", label: "Own Website" },
   { value: "amazon_in", label: "Amazon.in" },
+  { value: "food_aggregator", label: "Zomato / Swiggy" },
   { value: "instagram_dm", label: "Instagram DMs" },
-  { value: "campus_offline", label: "Campus offline" },
+  { value: "campus_offline", label: "Campus Stall / Offline" },
 ];
 
 export const MODEL_OPTIONS: { value: BusinessModelType; label: string }[] = [
-  { value: "d2c_apparel", label: "D2C Apparel" },
-  { value: "cloud_kitchen", label: "Cloud Kitchen" },
-  { value: "campus_saas", label: "Campus Micro-SaaS" },
-  { value: "social_thrift", label: "Social Thrift" },
-  { value: "custom", label: "Custom Venture" },
+  { value: "d2c_apparel", label: "Clothing Brand" },
+  { value: "cloud_kitchen", label: "Food / Cloud Kitchen" },
+  { value: "campus_saas", label: "Campus Software / Notes" },
+  { value: "social_thrift", label: "Thrift Store" },
+  { value: "custom", label: "Other Business" },
 ];
 
 export interface VentureListItem {
@@ -37,8 +38,11 @@ export function buildVentureFromQuickForm(fields: {
   startingCapitalINR: number;
 }): VentureInput {
   const isSaas = fields.model === "campus_saas";
-  const isKitchen = fields.model === "cloud_kitchen";
-  const isOffline = fields.channel === "campus_offline" || fields.channel === "direct_upi";
+  const isKitchen = fields.model === "cloud_kitchen" || fields.channel === "food_aggregator";
+  const isOffline =
+    fields.channel === "campus_offline" ||
+    fields.channel === "direct_upi" ||
+    fields.channel === "food_aggregator";
 
   return {
     name: fields.name.trim(),
@@ -46,12 +50,12 @@ export function buildVentureFromQuickForm(fields: {
     channel: fields.channel,
     sellingPriceINR: fields.sellingPriceINR,
     rawMaterialCostINR: fields.rawMaterialCostINR,
-    packagingCostINR: isSaas ? 0 : isKitchen ? 14 : 25,
+    packagingCostINR: isSaas ? 0 : isKitchen ? 10 : 25,
     monthlyFixedCostINR: isSaas ? 2000 : isKitchen ? 6000 : 4000,
     marketingSpendMonthlyINR: isSaas ? 3000 : 6000,
     expectedMonthlyUnits: isSaas ? 120 : isKitchen ? 200 : 80,
-    codSharePct: isSaas || isOffline ? 0 : isKitchen ? 20 : 45,
-    returnRtoPct: isSaas ? 0 : fields.model === "d2c_apparel" ? 28 : isKitchen ? 5 : 24,
+    codSharePct: isSaas || isOffline ? 0 : 45,
+    returnRtoPct: isSaas || isOffline ? 0 : fields.model === "d2c_apparel" ? 28 : 24,
     wastagePct: isSaas ? 0 : isKitchen ? 8 : 4,
     founderHoursMonthly: 60,
     founderHourlyRateINR: 150,

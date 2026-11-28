@@ -10,9 +10,9 @@ export function MonteCarloChart({ mc }: { mc: MonteCarloResult }) {
   return (
     <section className="sheet min-w-0" aria-labelledby="mc-h">
       <div className="sheet-head">
-        <h2 id="mc-h">Monthly profit outcomes</h2>
+        <h2 id="mc-h">Monthly profit range</h2>
         <span className="sheet-note">
-          <span className="num">{count(mc.trials)}</span> simulated months, <span className="num">{Math.round(mc.profitProbabilityPct)}%</span> end in profit
+          Probabilistic Range · <span className="num">{count(mc.trials)}</span> months · <span className="num">{Math.round(mc.profitProbabilityPct)}%</span> profitable
         </span>
       </div>
       <figure className="m-0 px-2 pt-3 pb-1">
@@ -36,9 +36,9 @@ export function MonteCarloChart({ mc }: { mc: MonteCarloResult }) {
         </div>
         <dl className="m-0 grid grid-cols-3 gap-2 border-t border-rule px-2 py-3 text-sm">
           {[
-            ["P10 (bad month)", mc.p10MonthlyProfitINR, "#B45309"],
-            ["P50 (typical)", mc.medianMonthlyProfitINR, "#0F172A"],
-            ["P90 (good month)", mc.p90MonthlyProfitINR, "#047857"],
+            ["Bad Month (bottom 10%)", mc.p10MonthlyProfitINR, "#B45309"],
+            ["Normal Month (typical)", mc.medianMonthlyProfitINR, "#0F172A"],
+            ["Good Month (top 10%)", mc.p90MonthlyProfitINR, "#047857"],
           ].map(([label, v, c]) => (
             <div key={label as string}>
               <dt className="text-[0.8125rem] text-muted">

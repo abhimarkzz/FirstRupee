@@ -73,10 +73,10 @@ export function ECellDashboard({
   );
 
   const parts: [string, number, number][] = [
-    ["Margin", readiness.marginScore, 30],
-    ["Resilience", readiness.resilienceScore, 25],
-    ["Runway", readiness.runwayScore, 20],
-    ["Validation", readiness.validationScore, 25],
+    ["Profit per order", readiness.marginScore, 30],
+    ["Profit stability", readiness.resilienceScore, 25],
+    ["Cash cushion & break-even", readiness.runwayScore, 20],
+    ["Launch checklist done", readiness.validationScore, 25],
   ];
 
   async function copyInvite() {
@@ -219,14 +219,14 @@ export function ECellDashboard({
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <section className="sheet min-w-0" aria-labelledby="bm-h">
           <div className="sheet-head">
-            <h2 id="bm-h">First-sale conversion benchmark</h2>
-            <span className="sheet-note">GUESSS India 2025, n=<span className="num">{GUESSS_INDIA_2025_STATS.sampleSize.toLocaleString("en-IN")}</span></span>
+            <h2 id="bm-h">Students making their first real sale</h2>
+            <span className="sheet-note">GUESSS India 2025 · <span className="num">{GUESSS_INDIA_2025_STATS.sampleSize.toLocaleString("en-IN")}</span> students</span>
           </div>
           <div className="space-y-4 p-4">
             {[
-              ["India", GUESSS_INDIA_2025_STATS.firstSaleIndiaPct, "#B45309"],
-              ["Global", GUESSS_INDIA_2025_STATS.firstSaleGlobalPct, "#1D4ED8"],
-              [isOrganizer ? "Your E-Cell cohort" : "Synthetic sample cohort", cohortConv, "#047857"],
+              ["All India student founders", GUESSS_INDIA_2025_STATS.firstSaleIndiaPct, "#B45309"],
+              ["Global student average", GUESSS_INDIA_2025_STATS.firstSaleGlobalPct, "#1D4ED8"],
+              [isOrganizer ? "Your E-Cell teams" : "Sample College Teams (demo data)", cohortConv, "#047857"],
             ].map(([label, v, c]) => (
               <div key={label as string}>
                 <div className="mb-1 flex justify-between text-sm">
@@ -255,8 +255,8 @@ export function ECellDashboard({
 
         <section className="sheet min-w-0" aria-labelledby="fn-h">
           <div className="sheet-head">
-            <h2 id="fn-h">{isOrganizer ? "Joined cohort funnel" : "Sample cohort funnel"}</h2>
-            <span className="sheet-note"><span className="num">{total}</span> ventures</span>
+            <h2 id="fn-h">{isOrganizer ? "Your joined teams" : "Sample college teams"}</h2>
+            <span className="sheet-note"><span className="num">{total}</span> teams</span>
           </div>
           <ol className="m-0 list-none space-y-3 p-4">
             {funnel.map((f, k) => (
@@ -284,14 +284,14 @@ export function ECellDashboard({
 
       <section className="sheet min-w-0" aria-labelledby="tb-h">
         <div className="sheet-head">
-          <h2 id="tb-h">{isOrganizer ? "Joined student ventures" : "Simulation cohorts"}</h2>
+          <h2 id="tb-h">{isOrganizer ? "Joined student teams" : "Sample College Teams (demo data until real teams join)"}</h2>
           <span className="sheet-note">
-            {isOrganizer ? "Live cohort" : "Synthetic sample"}, <span className="num">{rows.length}</span> of <span className="num">{total}</span> shown
+            {isOrganizer ? "Live cohort" : "Demo data"} · <span className="num">{rows.length}</span> of <span className="num">{total}</span> shown
           </span>
         </div>
         {!isOrganizer && (
           <p className="m-0 px-4 pt-3 text-sm text-muted">
-            Illustrative post-simulation cohort sample (compared against GUESSS India 2025 10% baseline)
+            Sample college teams calibrated against the GUESSS India 2025 (10% first-sale) baseline until real student teams join your cohort.
           </p>
         )}
         <div className="grid grid-cols-2 gap-3 p-4 sm:max-w-md">
@@ -315,8 +315,8 @@ export function ECellDashboard({
             <caption className="sr-only">Cohort ventures with stage, readiness, true margin and first sale</caption>
             <thead>
               <tr>
-                <th scope="col">Venture</th><th scope="col">Domain</th><th scope="col">Stage</th>
-                <th scope="col" className="text-right">Readiness</th><th scope="col" className="text-right">True margin</th><th scope="col" className="text-right">First sale</th>
+                <th scope="col">Team / Idea</th><th scope="col">Category</th><th scope="col">Stage</th>
+                <th scope="col" className="text-right">Readiness</th><th scope="col" className="text-right">Real profit %</th><th scope="col" className="text-right">First sale</th>
               </tr>
             </thead>
             <tbody>
@@ -353,12 +353,12 @@ export function ECellDashboard({
           </button>
         </div>
         <div className="space-y-4 overflow-y-auto p-4 text-[0.9375rem]">
-          <p className="m-0">Readiness is a sum of four parts out of 100 (30, 25, 20, 25). The score comes from the simulation engine, not an AI model.</p>
+          <p className="m-0">Readiness adds four numbers out of 100 (30, 25, 20, 25). Every point comes from verified rate-card math, not AI guesswork.</p>
           <ul className="m-0 list-none space-y-3 p-0">
-            <li><strong>Margin, up to 30.</strong> True margin as a share of price, full marks at 25% or more.</li>
-            <li><strong>Resilience, up to 25.</strong> Share of 2,000 simulated months that end in profit, scaled to 25.</li>
-            <li><strong>Runway, up to 20.</strong> Up to 10 for capital covering 3 months of outflow, up to 10 for how quickly break-even volume is reached.</li>
-            <li><strong>Validation, up to 25.</strong> Proven milestones on the First-Sale Route out of 8, scaled to 25.</li>
+            <li><strong>Profit per order, up to 30.</strong> Real profit as a % of price; full 30 points at 25% profit or higher.</li>
+            <li><strong>Profit stability, up to 25.</strong> Share of 2,000 simulated months that end in profit.</li>
+            <li><strong>Cash cushion &amp; break-even, up to 20.</strong> Starting cash covering 3 months of expenses plus how fast you break even.</li>
+            <li><strong>Launch checklist done, up to 25.</strong> Steps finished on the First-Sale Route out of 8.</li>
           </ul>
           <table className="ledger">
             <caption className="sr-only">Your current score by part</caption>
