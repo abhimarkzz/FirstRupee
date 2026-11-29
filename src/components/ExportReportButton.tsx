@@ -75,11 +75,19 @@ export function ExportReportButton({ input, result }: { input: VentureInput; res
   }
 
   return (
-    <div className="no-print flex flex-wrap items-center gap-2">
-      <button type="button" className="btn btn-quiet" onClick={handleCsvDownload}>
+    <div className="no-print flex flex-1 flex-wrap items-center gap-2 sm:flex-none">
+      <button
+        type="button"
+        className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-full border border-white/[0.10] bg-[#161925]/90 px-4 text-sm font-medium whitespace-nowrap text-[#D1D5DB] transition-colors hover:border-white/[0.20] hover:bg-[#1E2232] hover:text-white sm:flex-none"
+        onClick={handleCsvDownload}
+      >
         <Download size={16} aria-hidden="true" /> Export CSV
       </button>
-      <button type="button" className="btn btn-quiet" onClick={handlePrint}>
+      <button
+        type="button"
+        className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-full border border-white/[0.10] bg-[#161925]/90 px-4 text-sm font-medium whitespace-nowrap text-[#D1D5DB] transition-colors hover:border-white/[0.20] hover:bg-[#1E2232] hover:text-white sm:flex-none"
+        onClick={handlePrint}
+      >
         <Printer size={16} aria-hidden="true" /> Print PDF
       </button>
     </div>

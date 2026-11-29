@@ -8,6 +8,10 @@ import {
   RotateCcw,
   SendHorizontal,
   ShieldAlert,
+  Tag,
+  Trophy,
+  UserRound,
+  Users,
   Zap,
 } from "lucide-react";
 import type {
@@ -25,6 +29,13 @@ import {
   type NegotiateResponsePayload,
 } from "@/engine/negotiation";
 import { inr, pct } from "./format";
+import { RadialRing } from "./viz";
+
+const PERSONA_ICON: Record<BuyerPersonaId, typeof Users> = {
+  hostel_peer: Users,
+  working_parent: UserRound,
+  instagram_bargainer: Tag,
+};
 
 interface Props {
   input: VentureInput;
@@ -191,16 +202,26 @@ export function BuyerLab({ input, result, onGoToRoute }: Props) {
   const underwater = impact.trueMarginPerUnitINR <= 0;
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-2xl font-bold sm:text-3xl">Buyer Pitch Practice</h1>
+        <h1 className="text-2xl font-semibold tracking-[-0.025em] text-[#f8fafc] sm:text-3xl">Buyer Pitch Practice</h1>
         <span className="num text-sm text-muted">
           Turn {Math.min(3, founderTurnCount + (isComplete ? 0 : 1))} of 3
         </span>
       </div>
 
-      <div className="callout" role="note">
-        <MessageSquare size={18} className="shrink-0 text-cobalt" aria-hidden="true" />
+      <div
+        className="callout"
+        role="note"
+        style={{
+          background: "linear-gradient(90deg, rgba(129, 140, 248, 0.10) 0%, #171923 55%)",
+          borderColor: "var(--rule-line)",
+          borderLeftColor: "#818CF8",
+        }}
+      >
+        <span className="icon-badge icon-badge-cobalt shrink-0" aria-hidden="true">
+          <MessageSquare size={20} />
+        </span>
         <p className="m-0 text-sm text-ink">
           Practice replying to buyer doubts while seeing how discounts affect your real profit.
         </p>
@@ -215,20 +236,28 @@ export function BuyerLab({ input, result, onGoToRoute }: Props) {
               <span className="sheet-note">3 common Indian buyers</span>
             </div>
             <div role="radiogroup" aria-label="Buyer persona" className="space-y-2 p-4">
-              {BUYER_PERSONAS.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={personaId === p.id}
-                  className="preset-btn w-full"
+              {BUYER_PERSONAS.map((p) => {
+                const PIcon = PERSONA_ICON[p.id] ?? Users;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={personaId === p.id}
+                    className="preset-btn flex w-full items-start gap-3"
                   onClick={() => resetConversation(p.id)}
                 >
-                  <span className="block font-semibold text-ink">{p.name}</span>
-                  <span className="mt-0.5 block text-xs text-muted">{p.budgetHint}</span>
-                  <span className="mt-1 block text-xs text-ink">Main worry: &ldquo;{p.mainDoubt}&rdquo;</span>
+                  <span className="icon-badge icon-badge-sm icon-badge-cobalt mt-0.5" aria-hidden="true">
+                    <PIcon size={18} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold text-ink">{p.name}</span>
+                    <span className="mt-0.5 block text-xs text-muted">{p.budgetHint}</span>
+                    <span className="mt-1 block text-xs text-ink">Main worry: &ldquo;{p.mainDoubt}&rdquo;</span>
+                  </span>
                 </button>
-              ))}
+                );
+              })}
             </div>
           </section>
 
@@ -301,11 +330,11 @@ export function BuyerLab({ input, result, onGoToRoute }: Props) {
                 />
                 Live profit check
               </h2>
-              <span className={`num text-xs font-bold ${underwater ? "text-red" : "text-safe"}`}>
-                {underwater ? "LOSING MONEY" : "PROFITABLE"}
+              <span className={`trend-pill ${underwater ? "trend-down" : "trend-up"}`}>
+                {underwater ? "Losing money" : "Profitable"}
               </span>
             </div>
-            <div className="space-y-2 p-4">
+            <div className="space-y-3 p-4">
               <dl className="m-0 grid grid-cols-2 gap-3">
                 <div>
                   <dt className="text-xs text-muted">Normal real profit</dt>
@@ -327,6 +356,22 @@ export function BuyerLab({ input, result, onGoToRoute }: Props) {
                   </dd>
                 </div>
               </dl>
+              <div
+                className="compare-bar"
+                role="img"
+                aria-label={`Profit impact: ${pct(impact.trueMarginPct, 1)} real profit`}
+              >
+                <span
+                  style={{
+                    width: underwater
+                      ? "100%"
+                      : `${Math.min(100, Math.max(6, (impact.trueMarginPct / 40) * 100))}%`,
+                    background: underwater
+                      ? "linear-gradient(90deg, #f43f5e, #be123c)"
+                      : "linear-gradient(90deg, #34d399, #047857)",
+                  }}
+                />
+              </div>
               {underwater && (
                 <p className="m-0 text-xs font-semibold text-red" role="alert">
                   This discount loses {inr(impact.trueMarginPerUnitINR)} on every order.
@@ -456,19 +501,37 @@ export function BuyerLab({ input, result, onGoToRoute }: Props) {
           {scorecard && (
             <section className="sheet" aria-labelledby="sc-h">
               <div className="sheet-head">
-                <h2 id="sc-h">Pitch scorecard</h2>
-                <span className="num text-sm font-bold text-cobalt">
-                  Score: {scorecard.priceHeldScore}/100
-                </span>
+                <h2 id="sc-h" className="flex items-center gap-2">
+                  <span className="icon-badge icon-badge-sm icon-badge-safe" aria-hidden="true">
+                    <Trophy size={18} />
+                  </span>
+                  Pitch scorecard
+                </h2>
+                <span className="trend-pill trend-flat">Score {scorecard.priceHeldScore}/100</span>
               </div>
               <div className="space-y-3 p-4">
-                <dl className="m-0 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="glass-card-elevated flex items-center gap-4 p-4">
+                  <RadialRing
+                    value={scorecard.priceHeldScore}
+                    size={72}
+                    stroke={9}
+                    color={
+                      scorecard.priceHeldScore >= 70
+                        ? "#34D399"
+                        : scorecard.priceHeldScore >= 40
+                          ? "#FBBF24"
+                          : "#FB7185"
+                    }
+                  >
+                    <span className="num text-base font-bold">{scorecard.priceHeldScore}</span>
+                  </RadialRing>
                   <div>
-                    <dt className="text-xs text-muted">Price discipline</dt>
-                    <dd className="num m-0 mt-0.5 text-xl font-bold">
-                      {scorecard.priceHeldScore} / 100
-                    </dd>
+                    <p className="m-0 text-xs text-muted">Price discipline</p>
+                    <p className="num m-0 text-xl font-bold">{scorecard.priceHeldScore} / 100</p>
+                    <p className="m-0 text-xs text-muted">How well you held your price under pressure.</p>
                   </div>
+                </div>
+                <dl className="m-0 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <dt className="text-xs text-muted">Profit stayed positive</dt>
                     <dd
@@ -497,7 +560,7 @@ export function BuyerLab({ input, result, onGoToRoute }: Props) {
                   <strong>Tip:</strong> {scorecard.coachingTip}
                 </p>
                 <div className="flex flex-wrap gap-2 pt-1">
-                  <button type="button" className="btn" onClick={onGoToRoute}>
+                  <button type="button" className="btn-brand" onClick={onGoToRoute}>
                     Use This Pitch on 3 Real Buyers <ArrowRight size={16} aria-hidden="true" />
                   </button>
                   <button

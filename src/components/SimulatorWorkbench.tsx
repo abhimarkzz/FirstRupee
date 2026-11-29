@@ -8,7 +8,6 @@ import { QuietCostWaterfall } from "./QuietCostWaterfall";
 import { FragilityTornado } from "./FragilityTornado";
 import { MonteCarloChart } from "./MonteCarloChart";
 import { MentorFixStrip } from "./MentorFixStrip";
-import { ExportReportButton } from "./ExportReportButton";
 import { IdeaDescriptionBox } from "./IdeaDescriptionBox";
 import type { VentureListItem } from "./route-helpers";
 import { inr } from "./format";
@@ -49,7 +48,7 @@ export function SimulatorWorkbench({
         onDeleteVenture={onDeleteVenture}
       />
 
-      <div className="flex min-w-0 flex-col gap-5">
+      <div className="flex min-w-0 flex-col gap-6">
         <div className="print-only">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted">
             FirstRupee Profit Ledger
@@ -60,10 +59,7 @@ export function SimulatorWorkbench({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-bold sm:text-3xl">{input.name}</h1>
-          <ExportReportButton input={input} result={result} />
-        </div>
+        <h1 className="text-2xl font-semibold tracking-[-0.025em] text-[#f8fafc] sm:text-3xl">{input.name}</h1>
 
         <IdeaDescriptionBox
           initialDescription={input.ideaDescription ?? ""}

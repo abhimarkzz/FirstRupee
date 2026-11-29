@@ -468,6 +468,74 @@ export const signupPayloadSchema = loginPayloadSchema.extend({
   fullName: z.string().trim().min(1, "Enter your name.").max(120),
 });
 
+export const forgotPasswordPayloadSchema = z.object({
+  email: z.string().trim().email("Enter a valid email address.").max(200),
+});
+
+export const resetPasswordPayloadSchema = z
+  .object({
+    password: z
+      .string()
+      .min(8, "Password must be at least 8 characters.")
+      .max(128, "Keep your password under 128 characters."),
+    confirmPassword: z.string().min(1, "Confirm your new password."),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "Passwords do not match.",
+    path: ["confirmPassword"],
+  });
+
+/**
+ * Prevents open-redirect attacks on OAuth / PKCE email callbacks (`?next=`).
+ * Allows ONLY same-origin relative paths starting with `/` and never `//`, `\`, or `://`.
+ */
+export function sanitizeNextRedirectPath(rawNext: string | null): string {
+  if (!rawNext) return "/";
+  const trimmed = rawNext.trim();
+  if (
+    !trimmed.startsWith("/") ||
+    trimmed.startsWith("//") ||
+    trimmed.includes("\\") ||
+    trimmed.includes("://") ||
+    /[\u0000-\u001F\u007F]/.test(trimmed)
+  ) {
+    return "/";
+  }
+
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(trimmed);
+  } catch {
+    return "/";
+  }
+
+  if (
+    !decoded.startsWith("/") ||
+    decoded.startsWith("//") ||
+    decoded.includes("\\") ||
+    decoded.includes("://") ||
+    /[\u0000-\u001F\u007F]/.test(decoded)
+  ) {
+    return "/";
+  }
+
+  try {
+    const parsed = new URL(trimmed, "https://firstrupee.invalid");
+    if (parsed.origin !== "https://firstrupee.invalid") return "/";
+    const normalized = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    if (
+      !normalized.startsWith("/") ||
+      normalized.startsWith("//") ||
+      normalized.includes("\\")
+    ) {
+      return "/";
+    }
+    return normalized;
+  } catch {
+    return "/";
+  }
+}
+
 export const onboardingPayloadSchema = z.discriminatedUnion("role", [
   z.object({
     role: z.literal("student"),

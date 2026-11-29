@@ -6,11 +6,10 @@ import {
   BadgeCheck,
   Check,
   ListChecks,
-  PanelRightClose,
-  PanelRightOpen,
   RotateCcw,
   SendHorizontal,
   Sparkles,
+  X,
   Zap,
 } from "lucide-react";
 import type {
@@ -24,6 +23,7 @@ import type { MentorResponsePayload } from "@/engine/mentor";
 import type { UserProfileSummary } from "@/lib/persistence";
 import type { TabId } from "./WorkbenchHeader";
 import { inr } from "./format";
+import { FirstRupeeLogo } from "./FirstRupeeLogo";
 import { SourcesModal } from "./SourcesModal";
 
 type Source = "Live AI" | "Verified Local Mentor";
@@ -62,7 +62,7 @@ export function MentorRail({
   onSwitchTab,
   onApplyPreOrder,
 }: Props) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const [sources, setSources] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [prompts, setPrompts] = useState<string[]>(DEFAULT_PROMPTS);
@@ -148,39 +148,51 @@ export function MentorRail({
     void ask(draft);
   }
 
+  if (!open) {
+    return (
+      <button
+        type="button"
+        className="mentor-fab"
+        aria-label="Open Business Mentor"
+        onClick={() => setOpen(true)}
+      >
+        <span className="fab-badge" aria-hidden="true">
+          <FirstRupeeLogo theme="dark" size={24} showWordmark={false} />
+        </span>
+        <span>Ask Mentor</span>
+      </button>
+    );
+  }
+
   return (
-    <aside aria-label="Business Mentor" className={`rail ${open ? "rail-open" : "rail-closed"}`}>
+    <aside aria-label="Business Mentor" className="mentor-float">
       <div className="rail-head">
-        {open && (
-          <h2 className="flex items-center gap-2 text-[1.0625rem] font-semibold">
-            <Sparkles size={18} aria-hidden="true" /> Business Mentor
-          </h2>
-        )}
+        <h2 className="flex items-center gap-2 text-[1.0625rem] font-semibold">
+          <Sparkles size={18} aria-hidden="true" /> Business Mentor
+        </h2>
         <div className="flex items-center gap-1">
-          {open && msgs.length > 0 && (
+          {msgs.length > 0 && (
             <button
               type="button"
               className="btn btn-quiet px-2.5 text-xs"
               aria-label="Clear chat history"
               onClick={clearChat}
             >
-              <RotateCcw size={14} aria-hidden="true" /> Clear chat
+              <RotateCcw size={14} aria-hidden="true" /> Clear
             </button>
           )}
           <button
             type="button"
             className="icon-btn"
-            aria-expanded={open}
-            aria-controls="mentor-body"
-            aria-label={open ? "Collapse mentor panel" : "Expand mentor panel"}
-            onClick={() => setOpen((o) => !o)}
+            aria-label="Close mentor panel"
+            onClick={() => setOpen(false)}
           >
-            {open ? <PanelRightClose size={20} aria-hidden="true" /> : <PanelRightOpen size={20} aria-hidden="true" />}
+            <X size={20} aria-hidden="true" />
           </button>
         </div>
       </div>
 
-      <div id="mentor-body" hidden={!open} className="flex min-h-0 flex-1 flex-col">
+      <div id="mentor-body" className="flex min-h-0 flex-1 flex-col">
         <div className="border-b border-rule px-4 py-3 text-sm">
           <p className="m-0 font-medium text-ink">
             Hi {firstName ?? "Founder"}, I can see your {input.name} numbers
@@ -205,8 +217,8 @@ export function MentorRail({
                 {m.proposedAction && (
                   <button
                     type="button"
-                    className={`btn mt-2 w-full justify-between px-3 text-xs ${
-                      m.actionApplied ? "btn-quiet text-safe" : ""
+                    className={`mt-2 w-full px-3 text-xs ${
+                      m.actionApplied ? "btn btn-quiet text-safe" : "btn-brand btn-sm"
                     }`}
                     disabled={m.actionApplied}
                     onClick={() => applyProposedAction(m.id, m.proposedAction!)}

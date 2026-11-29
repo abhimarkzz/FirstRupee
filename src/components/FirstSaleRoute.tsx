@@ -26,9 +26,9 @@ interface Props {
 }
 
 const TONE = {
-  safe: { cls: "alert-safe", Icon: CircleCheck, label: "Spending On Track", color: "#047857" },
-  watch: { cls: "alert-watch", Icon: TriangleAlert, label: "Spending Watch", color: "#B45309" },
-  redline: { cls: "alert-redline", Icon: OctagonAlert, label: "Overspending Alert", color: "#BE123C" },
+  safe: { cls: "alert-safe", Icon: CircleCheck, label: "Spending On Track", color: "#34D399" },
+  watch: { cls: "alert-watch", Icon: TriangleAlert, label: "Spending Watch", color: "#FBBF24" },
+  redline: { cls: "alert-redline", Icon: OctagonAlert, label: "Overspending Alert", color: "#FB7185" },
 } as const;
 
 export function FirstSaleRoute({
@@ -145,16 +145,27 @@ export function FirstSaleRoute({
   const sorted = [...log].sort((a, b) => b.day - a.day);
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl font-bold sm:text-3xl">First-Sale Route</h1>
-        <p className="m-0 mt-1 text-sm text-muted">
+        <h1 className="text-2xl font-semibold tracking-[-0.025em] text-[#f8fafc] sm:text-3xl">First-Sale Route</h1>
+        <p className="m-0 mt-1 text-sm leading-relaxed text-secondary">
           Week-by-week plan and spending tracker for your first real sales.
         </p>
       </div>
 
       <section className={`alert ${tone.cls}`} role="status" aria-live="polite" aria-label="Spending alert status">
-        <tone.Icon size={22} className="shrink-0" aria-hidden="true" />
+        <span
+          className={`icon-badge shrink-0 ${
+            drift.status === "safe"
+              ? "icon-badge-safe"
+              : drift.status === "watch"
+                ? "icon-badge-amber"
+                : "icon-badge-red"
+          }`}
+          aria-hidden="true"
+        >
+          <tone.Icon size={20} />
+        </span>
         <div className="min-w-0 flex-1 basis-64">
           <p className="font-semibold">
             {tone.label}: <span className="num">{drift.driftPct > 0 ? "+" : drift.driftPct < 0 ? "−" : ""}{pct(Math.abs(drift.driftPct))}</span> vs. plan
@@ -180,12 +191,26 @@ export function FirstSaleRoute({
         </section>
       )}
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
         <section className="sheet min-w-0" aria-labelledby="ms-h">
           <div className="sheet-head">
             <h2 id="ms-h">Four-week launch checklist</h2>
             <span className="sheet-note">
               <span className="num">{done}</span> of {milestones.length} done · Readiness <span className="num">{readinessScore}</span>
+            </span>
+          </div>
+          <div className="flex items-center gap-3 border-b border-rule px-4 py-3">
+            <div className="bar-track flex-1" role="img" aria-label={`${done} of ${milestones.length} milestones complete`}>
+              <div
+                className="bar-fill"
+                style={{
+                  width: `${milestones.length ? (done / milestones.length) * 100 : 0}%`,
+                  background: "linear-gradient(90deg, #38BDF8, #6366F1)",
+                }}
+              />
+            </div>
+            <span className="num shrink-0 text-sm font-bold text-cobalt">
+              {milestones.length ? Math.round((done / milestones.length) * 100) : 0}%
             </span>
           </div>
           <ol className="m-0 list-none p-0">
@@ -196,8 +221,10 @@ export function FirstSaleRoute({
                 <li key={m.id} className="timeline-row">
                   <input id={`ms-${m.id}`} type="checkbox" className="check" checked={m.completed} onChange={() => onToggle(m.id)} aria-describedby={`ms-p-${m.id}`} />
                   <label htmlFor={`ms-${m.id}`} className="min-w-0 cursor-pointer">
-                    <span className="num text-sm text-muted">Week {m.week}</span>
-                    <span className={`block font-semibold ${m.completed ? "text-safe" : ""}`}>{m.title}</span>
+                    <span className="num inline-flex items-center rounded-md bg-[var(--tint-cobalt)] px-2 py-0.5 text-xs font-semibold text-cobalt">
+                      Week {m.week}
+                    </span>
+                    <span className={`mt-1 block font-semibold ${m.completed ? "text-safe" : ""}`}>{m.title}</span>
                   </label>
                   <p id={`ms-p-${m.id}`} className="col-start-2 m-0 text-sm text-muted">
                     Proof: {m.proofRequired}
@@ -223,7 +250,7 @@ export function FirstSaleRoute({
                   </div>
 
                   {isOpen && (
-                    <div className="col-start-2 mt-2 space-y-2 rounded-md border border-rule bg-canvas p-3">
+                    <div className="glass-card-elevated col-start-2 mt-2 space-y-2 p-3.5">
                       <div className="flex flex-wrap gap-2">
                         <label htmlFor={`proof-note-${m.id}`} className="sr-only">
                           Proof note
@@ -370,18 +397,24 @@ export function FirstSaleRoute({
           </figcaption>
           <div style={{ height: 260 }}>
             <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 640, height: 260 }}>
-              <LineChart data={series} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
-                <CartesianGrid stroke="#E2E6EE" vertical={false} />
-                <XAxis dataKey="day" type="number" domain={[1, PLAN_DAYS]} ticks={[1, 5, 10, 15, 20, 25, 30]} tick={{ fontSize: 12, fill: "#475569", fontFamily: "var(--font-num)" }} tickLine={false} axisLine={{ stroke: "#E2E6EE" }} />
-                <YAxis width={52} tickFormatter={(v: number) => (v >= 1000 ? `${inr(v / 1000)}k` : inr(v))} tick={{ fontSize: 12, fill: "#475569", fontFamily: "var(--font-num)" }} tickLine={false} axisLine={false} />
+              <LineChart data={series} margin={{ top: 10, right: 20, bottom: 4, left: 0 }}>
+                <defs>
+                  <linearGradient id="burnPlanned" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stopColor="#38BDF8" />
+                    <stop offset="100%" stopColor="#6366F1" />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid stroke="rgba(255, 255, 255, 0.08)" strokeDasharray="3 4" vertical={false} />
+                <XAxis dataKey="day" type="number" domain={[1, PLAN_DAYS]} ticks={[1, 5, 10, 15, 20, 25, 30]} tick={{ fontSize: 12, fill: "#9CA3AF", fontFamily: "var(--font-num)" }} tickLine={false} axisLine={{ stroke: "rgba(255, 255, 255, 0.10)" }} />
+                <YAxis width={56} tickFormatter={(v: number) => (v >= 1000 ? `${inr(v / 1000)}k` : inr(v))} tick={{ fontSize: 12, fill: "#9CA3AF", fontFamily: "var(--font-num)" }} tickLine={false} axisLine={false} />
                 <Tooltip labelFormatter={(d) => `Day ${d}`} formatter={(v, n) => [inr(Number(v)), n === "planned" ? "Planned" : "Actual"]} contentStyle={CHART_TOOLTIP_STYLE} />
-                <Line type="linear" dataKey="planned" stroke="#475569" strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
-                <Line type="stepAfter" dataKey="actual" stroke={tone.color} strokeWidth={2.5} dot={false} connectNulls={false} isAnimationActive={false} />
+                <Line type="linear" dataKey="planned" stroke="url(#burnPlanned)" strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
+                <Line type="stepAfter" dataKey="actual" stroke={tone.color} strokeWidth={3} dot={false} connectNulls={false} isAnimationActive={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
           <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 px-3 pt-1 text-[0.8125rem] text-muted">
-            <li><span className="legend-dot" style={{ background: "#475569" }} />Planned</li>
+            <li><span className="legend-dot" style={{ background: "#6366F1" }} />Planned</li>
             <li><span className="legend-dot" style={{ background: tone.color }} />Actual ({tone.label})</li>
           </ul>
         </figure>

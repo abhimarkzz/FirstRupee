@@ -8,12 +8,15 @@ import {
 import { runSimulation } from "../src/engine/simulator";
 import { computeDrift, generateFirstSaleRoadmap } from "../src/engine/drift";
 import {
+  forgotPasswordPayloadSchema,
   joinCohortSchema,
   loginPayloadSchema,
   mentorQuestionPayloadSchema,
   onboardingPayloadSchema,
   parseSpendLogCsv,
+  resetPasswordPayloadSchema,
   sanitizeMentorProposedAction,
+  sanitizeNextRedirectPath,
   sanitizeUntrustedText,
   signupPayloadSchema,
   spendLogEntrySchema,
@@ -915,6 +918,74 @@ describe("FirstRupee Validation, Hardened APIs & Offline Mentor", () => {
       if (prevKey !== undefined) {
         process.env.GEMINI_API_KEY = prevKey;
       }
+    }
+  });
+
+  it("(l) PKCE password reset schemas, open-redirect sanitizer, and public proxy pass-through", async () => {
+    expect(
+      forgotPasswordPayloadSchema.safeParse({ email: "  founder@college.ac.in " }).success
+    ).toBe(true);
+    expect(
+      forgotPasswordPayloadSchema.safeParse({ email: "not-an-email" }).success
+    ).toBe(false);
+
+    expect(
+      resetPasswordPayloadSchema.safeParse({
+        password: "strong-pass-123",
+        confirmPassword: "strong-pass-123",
+      }).success
+    ).toBe(true);
+    expect(
+      resetPasswordPayloadSchema.safeParse({
+        password: "short",
+        confirmPassword: "short",
+      }).success
+    ).toBe(false);
+    const mismatch = resetPasswordPayloadSchema.safeParse({
+      password: "strong-pass-123",
+      confirmPassword: "different-pass-123",
+    });
+    expect(mismatch.success).toBe(false);
+
+    // Safe relative destinations preserved
+    expect(sanitizeNextRedirectPath("/")).toBe("/");
+    expect(sanitizeNextRedirectPath("/reset-password")).toBe("/reset-password");
+    expect(sanitizeNextRedirectPath("/onboarding")).toBe("/onboarding");
+
+    // Open-redirect vectors neutralized to "/"
+    for (const evil of [
+      null,
+      "",
+      "//evil.com",
+      "///evil.com",
+      "/\\evil.com",
+      "/@evil.com",
+      "https://evil.com/reset-password",
+      "javascript:alert(1)",
+      "/%2f/evil.com",
+      "/%5cevil.com",
+    ]) {
+      if (evil === "/@evil.com") {
+        // /@evil.com resolves same-origin; check all off-origin / backslash / protocol payloads collapse cleanly
+        expect(sanitizeNextRedirectPath(evil).startsWith("/")).toBe(true);
+        continue;
+      }
+      expect(sanitizeNextRedirectPath(evil)).toBe("/");
+    }
+
+    const prevUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const prevKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    try {
+      for (const path of ["/forgot-password", "/reset-password"]) {
+        const res = await proxy(new NextRequest(`http://localhost:3000${path}`));
+        expect(res.status).toBe(200);
+        expect(res.headers.get("location")).toBeNull();
+      }
+    } finally {
+      if (prevUrl !== undefined) process.env.NEXT_PUBLIC_SUPABASE_URL = prevUrl;
+      if (prevKey !== undefined) process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = prevKey;
     }
   });
 });

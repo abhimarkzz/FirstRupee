@@ -1,32 +1,40 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { sanitizeNextRedirectPath } from "@/engine/validation";
 import { getSupabaseConfig } from "@/lib/supabase/config";
-
-function safeRedirectPath(rawNext: string | null): string {
-  if (!rawNext) return "/";
-  const trimmed = rawNext.trim();
-  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("://")) {
-    return "/";
-  }
-  return trimmed;
-}
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
-  const nextPath = safeRedirectPath(searchParams.get("next"));
+  const nextPath = sanitizeNextRedirectPath(searchParams.get("next"));
+  const nextBasePath = nextPath.split("?")[0]?.split("#")[0] ?? "/";
 
-  const forwardedHost = request.headers.get("x-forwarded-host");
+  const rawForwardedHost = request.headers.get("x-forwarded-host");
+  const validForwardedHost =
+    rawForwardedHost && /^[a-zA-Z0-9.-]+(?::\d+)?$/.test(rawForwardedHost.trim())
+      ? rawForwardedHost.trim()
+      : null;
   const isLocalEnv = process.env.NODE_ENV === "development";
-  const baseUrl = !isLocalEnv && forwardedHost ? `https://${forwardedHost}` : origin;
+  const baseUrl = !isLocalEnv && validForwardedHost ? `https://${validForwardedHost}` : origin;
+
+  const callbackError = searchParams.get("error");
+  const callbackErrorCode = searchParams.get("error_code");
+  const isRecoveryFlow =
+    nextBasePath === "/reset-password" ||
+    searchParams.get("type") === "recovery" ||
+    callbackErrorCode === "otp_expired";
 
   const cfg = getSupabaseConfig();
   if (!cfg) {
     return NextResponse.redirect(`${baseUrl}/`);
   }
 
-  if (!code) {
-    return NextResponse.redirect(`${baseUrl}/login?error=missing_code`);
+  if (callbackError || !code) {
+    return NextResponse.redirect(
+      isRecoveryFlow
+        ? `${baseUrl}/forgot-password?error=link_expired`
+        : `${baseUrl}/login?error=missing_code`
+    );
   }
 
   const pendingCookies: Array<{
@@ -63,7 +71,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
   const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
   if (exchangeError) {
-    return NextResponse.redirect(`${baseUrl}/login?error=auth_callback_failed`);
+    const isExpiredErr = /expired|otp|token/i.test(exchangeError.message ?? "");
+    return NextResponse.redirect(
+      isRecoveryFlow || isExpiredErr
+        ? `${baseUrl}/forgot-password?error=link_expired`
+        : `${baseUrl}/login?error=auth_callback_failed`
+    );
   }
 
   const {
@@ -71,7 +84,15 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   } = await supabase.auth.getUser();
 
   if (!user) {
-    return NextResponse.redirect(`${baseUrl}/login?error=session_unavailable`);
+    return NextResponse.redirect(
+      isRecoveryFlow
+        ? `${baseUrl}/forgot-password?error=link_expired`
+        : `${baseUrl}/login?error=session_unavailable`
+    );
+  }
+
+  if (nextBasePath === "/reset-password") {
+    return redirectWithCookies(`${baseUrl}${nextPath}`);
   }
 
   const { data: profile } = await supabase

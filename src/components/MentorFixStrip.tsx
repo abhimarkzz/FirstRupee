@@ -36,7 +36,7 @@ export function MentorFixStrip({ fixes, onApply }: Props) {
                   </dd>
                 </div>
               </dl>
-              <button type="button" className="btn btn-quiet" aria-label={`Apply Fix: ${f.title}`} onClick={() => onApply(f.patchedFields)}>
+              <button type="button" className="btn-brand btn-sm" aria-label={`Apply Fix: ${f.title}`} onClick={() => onApply(f.patchedFields)}>
                 Apply Fix
               </button>
             </li>

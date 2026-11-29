@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AlertTriangle, ArrowRight, ShieldAlert, TrendingDown } from "lucide-react";
+import { AlertTriangle, ArrowRight, Boxes, HandCoins, ShieldAlert, TrendingDown } from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -21,6 +21,7 @@ import {
 } from "@/engine/risk-pricing";
 import { evaluateQuickEconomics, isDigitalOrServiceModel } from "@/engine/simulator";
 import { CHART_TOOLTIP_STYLE, count, inr, pct } from "./format";
+import { SemiGauge } from "./viz";
 
 interface Props {
   input: VentureInput;
@@ -72,19 +73,14 @@ export function RiskPricingLab({
   };
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-2xl font-bold sm:text-3xl">Risk &amp; Pricing</h1>
-        <span className="text-sm text-muted">
-          Stress-tests and safe pricing for {input.name}
-        </span>
-      </div>
+    <div className="flex flex-col gap-6">
+      <h1 className="text-2xl font-semibold tracking-[-0.025em] text-[#f8fafc] sm:text-3xl">Risk &amp; Pricing</h1>
 
       {/* Section A: Stress-Tests */}
       <section aria-labelledby="crisis-h" className="space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <h2 id="crisis-h" className="text-lg font-bold">
+            <h2 id="crisis-h" className="text-lg font-semibold tracking-[-0.025em] text-[#f8fafc]">
               What if business hits a rough patch?
             </h2>
             <p className="m-0 text-xs text-muted">
@@ -105,39 +101,53 @@ export function RiskPricingLab({
                 : c.survivalScore >= 35
                   ? "text-amber"
                   : "text-red";
+            const gaugeHex =
+              c.survivalScore >= 65 ? "#34D399" : c.survivalScore >= 35 ? "#FBBF24" : "#FB7185";
             const profitTone = c.monthlyProfitINR >= 0 ? "text-safe" : "text-red";
             const isOpen = inspectedShock === c.id;
 
             return (
               <article key={c.id} className="sheet flex min-w-0 flex-col justify-between">
                 <div>
-                  <div className="sheet-head">
-                    <h3 className="text-base font-bold">{c.title}</h3>
-                    <span className={`num text-sm font-bold ${scoreTone}`}>
-                      {c.survivalScore}/100
-                    </span>
+                  <div className="flex items-center gap-4 border-b border-rule p-5">
+                    <div className="relative shrink-0" aria-hidden="true">
+                      <SemiGauge value={c.survivalScore} width={96} stroke={10} color={gaugeHex} />
+                      <span
+                        className={`num absolute inset-x-0 bottom-0 text-center text-xl font-semibold ${scoreTone}`}
+                      >
+                        {c.survivalScore}
+                      </span>
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-base font-semibold leading-tight text-[#f8fafc]">{c.title}</h3>
+                      <p className="m-0 mt-0.5 text-xs text-muted">
+                        Survival score <span className="num">{c.survivalScore}</span>/100
+                      </p>
+                    </div>
                   </div>
-                  <div className="space-y-3 p-4">
-                    <p className="m-0 text-sm text-muted">{c.shockSummary}</p>
-                    <dl className="m-0 grid grid-cols-2 gap-2 border-y border-rule py-2 text-sm">
+                  <div className="space-y-3 p-5">
+                    <p className="m-0 text-sm text-secondary">{c.shockSummary}</p>
+                    <dl className="m-0 grid grid-cols-2 items-end gap-2 border-y border-rule py-3 text-sm">
                       <div>
                         <dt className="text-xs text-muted">Profit / month</dt>
-                        <dd className={`num m-0 font-bold ${profitTone}`}>
+                        <dd className={`num m-0 text-lg font-semibold ${profitTone}`}>
                           {inr(c.monthlyProfitINR)}
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-xs text-muted">Cash lasts</dt>
-                        <dd className="num m-0 font-semibold">
-                          {c.cashRunwayMonths === null
-                            ? "Stays profitable"
-                            : `${c.cashRunwayMonths.toFixed(1)} mo`}
+                        <dt className="mb-1 text-xs text-muted">Cash lasts</dt>
+                        <dd className="m-0">
+                          <span className="meta-pill">
+                            {c.cashRunwayMonths === null
+                              ? "Stays profitable"
+                              : `${c.cashRunwayMonths.toFixed(1)} mo`}
+                          </span>
                         </dd>
                       </div>
                     </dl>
-                    <p className="m-0 text-xs text-ink">{c.warning}</p>
+                    <p className="m-0 text-xs leading-relaxed text-secondary">{c.warning}</p>
                     {isOpen && (
-                      <div className="rounded-md border border-rule bg-canvas p-2.5 text-xs text-muted">
+                      <div className="glass-card-elevated p-3 text-xs text-muted">
                         Change vs. normal month:{" "}
                         <span className="num font-semibold text-ink">
                           {inr(c.monthlyProfitINR - baselineMonthlyProfit)}/mo
@@ -215,20 +225,39 @@ export function RiskPricingLab({
           </figcaption>
           <div style={{ height: 260 }}>
             <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 640, height: 260 }}>
-              <AreaChart data={ruin.trajectory} margin={{ top: 12, right: 16, bottom: 0, left: 6 }}>
-                <CartesianGrid stroke="#E2E6EE" vertical={false} />
+              <AreaChart data={ruin.trajectory} margin={{ top: 14, right: 20, bottom: 4, left: 6 }}>
+                <defs>
+                  <linearGradient id="ruinLineP50" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stopColor="#38BDF8" />
+                    <stop offset="100%" stopColor="#6366F1" />
+                  </linearGradient>
+                  <linearGradient id="ruinP50" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#38BDF8" stopOpacity={0.3} />
+                    <stop offset="55%" stopColor="#6366F1" stopOpacity={0.14} />
+                    <stop offset="100%" stopColor="#6366F1" stopOpacity={0.02} />
+                  </linearGradient>
+                  <linearGradient id="ruinP90" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#34D399" stopOpacity={0.24} />
+                    <stop offset="100%" stopColor="#34D399" stopOpacity={0.02} />
+                  </linearGradient>
+                  <linearGradient id="ruinP10" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#FBBF24" stopOpacity={0.2} />
+                    <stop offset="100%" stopColor="#FBBF24" stopOpacity={0.02} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid stroke="rgba(255, 255, 255, 0.08)" strokeDasharray="3 4" vertical={false} />
                 <XAxis
                   dataKey="order"
-                  tick={{ fontSize: 12, fill: "#475569", fontFamily: "var(--font-num)" }}
+                  tick={{ fontSize: 12, fill: "#9CA3AF", fontFamily: "var(--font-num)" }}
                   tickLine={false}
-                  axisLine={{ stroke: "#E2E6EE" }}
+                  axisLine={{ stroke: "rgba(255, 255, 255, 0.1)" }}
                 />
                 <YAxis
                   width={56}
                   tickFormatter={(v: number) =>
                     Math.abs(v) >= 1000 ? `${inr(v / 1000)}k` : inr(v)
                   }
-                  tick={{ fontSize: 12, fill: "#475569", fontFamily: "var(--font-num)" }}
+                  tick={{ fontSize: 12, fill: "#9CA3AF", fontFamily: "var(--font-num)" }}
                   tickLine={false}
                   axisLine={false}
                 />
@@ -239,48 +268,45 @@ export function RiskPricingLab({
                 />
                 <ReferenceLine
                   y={0}
-                  stroke="#BE123C"
+                  stroke="#FB7185"
                   strokeWidth={2}
-                  label={{ value: "₹0 Ruin", position: "insideTopLeft", fill: "#BE123C", fontSize: 12 }}
+                  label={{ value: "₹0 Ruin", position: "insideTopLeft", fill: "#FB7185", fontSize: 12 }}
                 />
                 <Area
                   type="monotone"
                   dataKey="p90INR"
                   name="P90 (upside)"
-                  stroke="#047857"
-                  strokeWidth={1.5}
-                  fill="#047857"
-                  fillOpacity={0.08}
+                  stroke="#34D399"
+                  strokeWidth={1.75}
+                  fill="url(#ruinP90)"
                   isAnimationActive={false}
                 />
                 <Area
                   type="monotone"
                   dataKey="p50INR"
                   name="P50 (median)"
-                  stroke="#1D4ED8"
+                  stroke="url(#ruinLineP50)"
                   strokeWidth={2.5}
-                  fill="#1D4ED8"
-                  fillOpacity={0.12}
+                  fill="url(#ruinP50)"
                   isAnimationActive={false}
                 />
                 <Area
                   type="monotone"
                   dataKey="p10INR"
                   name="P10 (downside)"
-                  stroke="#B45309"
+                  stroke="#FBBF24"
                   strokeWidth={2}
-                  fill="#B45309"
-                  fillOpacity={0.08}
+                  fill="url(#ruinP10)"
                   isAnimationActive={false}
                 />
               </AreaChart>
             </ResponsiveContainer>
           </div>
           <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 px-3 pt-1 pb-2 text-[0.8125rem] text-muted">
-            <li><span className="legend-dot" style={{ background: "#047857" }} />Best 10% cash path</li>
-            <li><span className="legend-dot" style={{ background: "#1D4ED8" }} />Typical cash path</li>
-            <li><span className="legend-dot" style={{ background: "#B45309" }} />Worst 10% cash path</li>
-            <li><span className="legend-dot" style={{ background: "#BE123C" }} />₹0 Cash Out</li>
+            <li><span className="legend-dot" style={{ background: "#34D399" }} />Best 10% cash path</li>
+            <li><span className="legend-dot" style={{ background: "#38BDF8" }} />Typical cash path</li>
+            <li><span className="legend-dot" style={{ background: "#FBBF24" }} />Worst 10% cash path</li>
+            <li><span className="legend-dot" style={{ background: "#FB7185" }} />₹0 Cash Out</li>
           </ul>
         </figure>
       </section>
@@ -324,7 +350,7 @@ export function RiskPricingLab({
 
             <button
               type="button"
-              className="btn"
+              className="btn-brand"
               disabled={!reversePrice.achievable || reversePrice.minViablePriceINR === null}
               onClick={() => {
                 if (reversePrice.minViablePriceINR !== null) {
@@ -336,24 +362,30 @@ export function RiskPricingLab({
             </button>
           </div>
 
-          <dl className="m-0 grid grid-cols-1 gap-3 border-t border-rule pt-3 sm:grid-cols-3">
-            <div>
-              <dt className="text-xs text-muted">Lowest safe price</dt>
-              <dd className="num m-0 mt-0.5 text-2xl font-bold text-cobalt">
+          <dl className="m-0 grid grid-cols-1 gap-3 border-t border-rule pt-4 sm:grid-cols-3">
+            <div
+              className="rounded-xl border border-white/10 p-3.5"
+              style={{
+                background: "linear-gradient(90deg, rgba(129, 140, 248, 0.10) 0%, #171923 60%)",
+                borderLeft: "3px solid #818CF8",
+              }}
+            >
+              <dt className="text-xs text-secondary">Lowest safe price</dt>
+              <dd className="num m-0 mt-1 text-2xl font-semibold text-cobalt">
                 {reversePrice.minViablePriceINR !== null
                   ? inr(reversePrice.minViablePriceINR)
                   : "Not possible (≤₹50,000)"}
               </dd>
             </div>
-            <div>
+            <div className="glass-card-elevated p-3.5">
               <dt className="text-xs text-muted">Real profit at this price</dt>
-              <dd className="num m-0 mt-0.5 text-xl font-bold">
+              <dd className="num m-0 mt-1 text-xl font-semibold text-[#F5F7FA]">
                 {pct(reversePrice.resultingMarginPct, 1)}
               </dd>
             </div>
-            <div>
+            <div className="glass-card-elevated p-3.5">
               <dt className="text-xs text-muted">Sales to break even</dt>
-              <dd className="num m-0 mt-0.5 text-xl font-bold">
+              <dd className="num m-0 mt-1 text-xl font-semibold text-[#F5F7FA]">
                 {reversePrice.breakEvenUnits !== null
                   ? `${count(reversePrice.breakEvenUnits)} orders`
                   : "Unreachable"}
@@ -384,46 +416,113 @@ export function RiskPricingLab({
           </span>
         </div>
 
-        <div className="table-wrap">
-          <table className="ledger">
-            <caption className="sr-only">
-              Comparison between buying bulk stock upfront and taking 15 paid UPI pre-orders first
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">What changes</th>
-                <th scope="col" className="text-right">
-                  Buy bulk stock (<span className="num">{count(comparison.bulkUnits)}</span> units)
-                </th>
-                <th scope="col" className="text-right">
-                  Take UPI pre-orders (<span className="num">{count(comparison.preOrderUnits)}</span> orders)
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <th scope="row" className="font-medium">Upfront cash at risk</th>
-                <td className="num text-right text-red">{inr(comparison.bulkCashAtRiskINR)}</td>
-                <td className="num text-right font-semibold text-safe">
-                  {inr(comparison.preOrderCashAtRiskINR)}
-                </td>
-              </tr>
-              <tr>
-                <th scope="row" className="font-medium">Bad-month loss risk</th>
-                <td className="num text-right">{inr(comparison.bulkMaxLossINR)}</td>
-                <td className="num text-right font-semibold">{inr(comparison.preOrderMaxLossINR)}</td>
-              </tr>
-              <tr>
-                <th scope="row" className="font-medium">Readiness score</th>
-                <td className="num text-right">{comparison.bulkReadiness} / 100</td>
-                <td className="num text-right font-semibold text-safe">
-                  {comparison.preOrderReadiness} / 100{" "}
-                  {comparison.readinessGain > 0 && `(+${comparison.readinessGain})`}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        {(() => {
+          const maxCash = Math.max(1, comparison.bulkCashAtRiskINR, comparison.preOrderCashAtRiskINR);
+          const maxLoss = Math.max(1, comparison.bulkMaxLossINR, comparison.preOrderMaxLossINR);
+          const w = (value: number, max: number) =>
+            `${Math.min(100, Math.max(0, (value / max) * 100))}%`;
+          return (
+            <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2">
+              <p className="sr-only">
+                Comparison between buying bulk stock upfront and taking 15 paid UPI pre-orders first.
+              </p>
+
+              {/* Buy bulk stock */}
+              <article className="glass-card-elevated p-5">
+                <div className="mb-3 flex items-center gap-2.5">
+                  <span className="icon-badge icon-badge-sm icon-badge-amber" aria-hidden="true">
+                    <Boxes size={18} />
+                  </span>
+                  <h3 className="text-sm font-semibold leading-tight text-[#f8fafc]">
+                    Buy bulk stock (<span className="num">{count(comparison.bulkUnits)}</span> units)
+                  </h3>
+                </div>
+                <dl className="m-0 space-y-3">
+                  <div>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <dt className="text-xs text-muted">Upfront cash at risk</dt>
+                      <dd className="num m-0 font-semibold text-red">{inr(comparison.bulkCashAtRiskINR)}</dd>
+                    </div>
+                    <div className="compare-bar mt-1.5">
+                      <span style={{ width: w(comparison.bulkCashAtRiskINR, maxCash), background: "#FB7185" }} />
+                    </div>
+                  </div>
+                  <div>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <dt className="text-xs text-muted">Bad-month loss risk</dt>
+                      <dd className="num m-0 font-semibold text-[#f8fafc]">{inr(comparison.bulkMaxLossINR)}</dd>
+                    </div>
+                    <div className="compare-bar mt-1.5">
+                      <span style={{ width: w(comparison.bulkMaxLossINR, maxLoss), background: "#FBBF24" }} />
+                    </div>
+                  </div>
+                  <div>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <dt className="text-xs text-muted">Readiness score</dt>
+                      <dd className="num m-0 font-semibold text-[#f8fafc]">{comparison.bulkReadiness} / 100</dd>
+                    </div>
+                    <div className="compare-bar mt-1.5">
+                      <span style={{ width: w(comparison.bulkReadiness, 100), background: "#94A3B8" }} />
+                    </div>
+                  </div>
+                </dl>
+              </article>
+
+              {/* Take UPI pre-orders — Smoked Graphite recommended highlight */}
+              <article
+                className="rounded-2xl border border-white/12 p-5"
+                style={{
+                  background: "linear-gradient(90deg, rgba(52, 211, 153, 0.10) 0%, #171923 58%)",
+                  borderLeft: "3px solid #34D399",
+                }}
+              >
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="icon-badge icon-badge-sm icon-badge-safe" aria-hidden="true">
+                      <HandCoins size={18} />
+                    </span>
+                    <h3 className="text-sm font-semibold leading-tight text-[#F5F7FA]">
+                      Take UPI pre-orders (<span className="num">{count(comparison.preOrderUnits)}</span> orders)
+                    </h3>
+                  </div>
+                  <span className="trend-pill trend-up">Recommended</span>
+                </div>
+                <dl className="m-0 space-y-3">
+                  <div>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <dt className="text-xs text-muted">Upfront cash at risk</dt>
+                      <dd className="num m-0 font-semibold text-safe">{inr(comparison.preOrderCashAtRiskINR)}</dd>
+                    </div>
+                    <div className="compare-bar mt-1.5">
+                      <span style={{ width: w(comparison.preOrderCashAtRiskINR, maxCash), background: "#34D399" }} />
+                    </div>
+                  </div>
+                  <div>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <dt className="text-xs text-muted">Bad-month loss risk</dt>
+                      <dd className="num m-0 font-semibold text-[#F5F7FA]">{inr(comparison.preOrderMaxLossINR)}</dd>
+                    </div>
+                    <div className="compare-bar mt-1.5">
+                      <span style={{ width: w(comparison.preOrderMaxLossINR, maxLoss), background: "#818CF8" }} />
+                    </div>
+                  </div>
+                  <div>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <dt className="text-xs text-muted">Readiness score</dt>
+                      <dd className="num m-0 font-semibold text-safe">
+                        {comparison.preOrderReadiness} / 100{" "}
+                        {comparison.readinessGain > 0 && `(+${comparison.readinessGain})`}
+                      </dd>
+                    </div>
+                    <div className="compare-bar mt-1.5">
+                      <span style={{ width: w(comparison.preOrderReadiness, 100), background: "#34D399" }} />
+                    </div>
+                  </div>
+                </dl>
+              </article>
+            </div>
+          );
+        })()}
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule p-4">
           <p className="m-0 text-sm text-muted">
@@ -433,7 +532,7 @@ export function RiskPricingLab({
           </p>
           <button
             type="button"
-            className="btn"
+            className="btn-brand"
             onClick={() => onApplyPatch(preOrderPatch)}
           >
             <ShieldAlert size={16} aria-hidden="true" /> Switch to Pre-Order Plan

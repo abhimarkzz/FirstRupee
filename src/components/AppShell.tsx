@@ -387,6 +387,8 @@ export function AppShell({ initialUser = null, initialProfile = null }: AppShell
         ventures={ventures}
         presetId={presetId}
         onPreset={choosePreset}
+        input={input}
+        result={result}
         readiness={result.readiness}
         demoMode={demoMode}
         onToggleDemo={toggleDemo}
@@ -394,8 +396,8 @@ export function AppShell({ initialUser = null, initialProfile = null }: AppShell
         user={user}
         onSignOut={() => void handleSignOut()}
       />
-      <div className="mx-auto flex w-full max-w-[1440px] flex-col items-start gap-5 px-4 py-5 sm:px-6 xl:flex-row">
-        <main id="panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="min-h-[70vh] w-full min-w-0 flex-1">
+      <div className="mx-auto w-full max-w-[1440px] px-4 pt-6 pb-24 sm:px-6">
+        <main id="panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="min-h-[70vh] w-full min-w-0">
           {tab === "simulator" && (
             <SimulatorWorkbench
               input={input}

@@ -11,12 +11,6 @@ interface Props {
   compact?: boolean;
 }
 
-const EXAMPLE_IDEAS = [
-  "Homemade mango pickle jars sold on Instagram DMs for ₹349",
-  "Roasted makhana packs sold on Blinkit / Zepto at ₹199",
-  "Freelance UI design & landing page packages at ₹2,500",
-];
-
 export function IdeaDescriptionBox({
   initialDescription = "",
   onApplyAnalyzedVenture,
@@ -81,18 +75,18 @@ export function IdeaDescriptionBox({
 
       <form
         onSubmit={handleSubmit}
-        className={compact ? "space-y-3" : "space-y-3 p-4"}
+        className={compact ? "space-y-4" : "space-y-4 p-5 sm:p-6"}
       >
         <div>
-          <div className="mb-1 flex items-baseline justify-between gap-2">
-            <label htmlFor="idea-desc-input" className="text-sm font-medium">
-              {compact ? "Describe Your Business Idea" : "What do you want to sell, for how much, and where?"}
+          <div className="mb-2 flex items-baseline justify-between gap-2">
+            <label htmlFor="idea-desc-input" className="text-base font-semibold text-ink">
+              {compact ? "Describe your business idea" : "What do you want to sell, for how much, and where?"}
             </label>
             <span className="num text-xs text-muted">{description.length} / 1,000</span>
           </div>
           <textarea
             id="idea-desc-input"
-            className="field min-h-[84px] w-full resize-y py-2 text-sm leading-relaxed"
+            className="field min-h-[72px] w-full resize-y py-2.5 text-sm leading-relaxed"
             maxLength={1000}
             value={description}
             placeholder="e.g. Homemade spicy mango pickle in 250g glass jars sold at ₹349 through Instagram DMs to college students and working families..."
@@ -103,33 +97,14 @@ export function IdeaDescriptionBox({
           />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap gap-1.5">
-            {EXAMPLE_IDEAS.map((ex) => (
-              <button
-                key={ex}
-                type="button"
-                className="btn btn-quiet px-2.5 text-xs"
-                disabled={busy}
-                onClick={() => {
-                  setDescription(ex);
-                  void runAnalyze(ex);
-                }}
-              >
-                {ex}
-              </button>
-            ))}
-          </div>
-
-          <button
-            type="submit"
-            className="btn shrink-0"
-            disabled={busy || description.trim().length === 0}
-          >
-            <Sparkles size={16} aria-hidden="true" />
-            {busy ? "Building plan..." : "Analyze & Build My Plan"}
-          </button>
-        </div>
+        <button
+          type="submit"
+          className="btn-brand w-full"
+          disabled={busy || description.trim().length === 0}
+        >
+          <Sparkles size={16} aria-hidden="true" />
+          {busy ? "Building plan..." : "Analyze & Build My Plan"}
+        </button>
 
         {error && (
           <p className="m-0 text-sm font-medium text-red" role="alert">
@@ -138,7 +113,7 @@ export function IdeaDescriptionBox({
         )}
 
         {lastAnalysis && (
-          <div className="rounded-md border border-rule bg-canvas p-3 text-sm">
+          <div className="glass-card-elevated p-4 text-sm leading-relaxed">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="m-0 font-semibold text-ink">
                 Starting estimates from your description — adjust any slider to match your real quotes.

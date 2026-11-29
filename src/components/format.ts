@@ -3,13 +3,14 @@ import type { CSSProperties } from "react";
 const nf = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
 
 export const CHART_TOOLTIP_STYLE: CSSProperties = {
-  backgroundColor: "#FFFFFF",
-  border: "1px solid var(--rule-line)",
-  borderRadius: 6,
-  boxShadow: "none",
+  backgroundColor: "#161925",
+  border: "1px solid rgba(255, 255, 255, 0.16)",
+  borderRadius: 12,
+  boxShadow: "0 18px 40px -16px rgba(0, 0, 0, 0.72)",
+  padding: "9px 13px",
   fontSize: 13,
   fontFamily: "var(--font-num), ui-monospace, monospace",
-  color: "var(--ink-primary)",
+  color: "#F5F7FA",
 };
 
 export function inr(n: number): string {

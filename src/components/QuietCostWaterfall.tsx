@@ -13,11 +13,17 @@ interface Row {
 }
 
 const COLOR: Record<Kind, string> = {
-  price: "#1D4ED8",
-  obvious: "#475569",
-  quiet: "#B45309",
-  naive: "#0F172A",
-  true: "#047857",
+  price: "url(#wfPrice)",
+  obvious: "url(#wfObvious)",
+  quiet: "url(#wfQuiet)",
+  naive: "url(#wfNaive)",
+  true: "url(#wfTrue)",
+};
+
+const LEGEND_COLOR: Record<"obvious" | "quiet" | "true", string> = {
+  obvious: "#9CA3AF",
+  quiet: "#FBBF24",
+  true: "#34D399",
 };
 
 const SHORT: Record<string, string> = {
@@ -67,7 +73,7 @@ function Tick({ x, y, payload, rows }: { x?: number; y?: number; payload?: { val
   const leftX = Math.max(4, x - LABEL_W + 4);
   return (
     <g>
-      <text x={leftX} y={y} dy={4} fontSize={12} fontWeight={bold ? 700 : 400} fill="#0F172A" fontFamily="var(--font-body)">
+      <text x={leftX} y={y} dy={4} fontSize={12} fontWeight={bold ? 600 : 400} fill={bold ? "#F5F7FA" : "#D1D5DB"} fontFamily="var(--font-body)">
         {row.label}
       </text>
       <text
@@ -76,9 +82,9 @@ function Tick({ x, y, payload, rows }: { x?: number; y?: number; payload?: { val
         dy={4}
         fontSize={12}
         textAnchor="end"
-        fill={row.amount < 0 ? "#475569" : "#0F172A"}
+        fill={row.amount < 0 ? "#9CA3AF" : "#F5F7FA"}
         fontFamily="var(--font-num)"
-        fontWeight={bold ? 700 : 400}
+        fontWeight={bold ? 600 : 400}
       >
         {inr(row.amount)}
       </text>
@@ -101,7 +107,33 @@ export function QuietCostWaterfall({ result, price }: { result: SimulationResult
         </figcaption>
         <div style={{ height }}>
           <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 360, height }}>
-            <BarChart data={rows} layout="vertical" margin={{ top: 4, right: 14, bottom: 4, left: 8 }} barCategoryGap={5}>
+            <BarChart data={rows} layout="vertical" margin={{ top: 4, right: 24, bottom: 4, left: 8 }} barCategoryGap={6}>
+              <defs>
+                <linearGradient id="wfPrice" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor="#38BDF8" />
+                  <stop offset="100%" stopColor="#6366F1" />
+                </linearGradient>
+                <linearGradient id="wfObvious" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor="#64748B" />
+                  <stop offset="100%" stopColor="#94A3B8" />
+                </linearGradient>
+                <linearGradient id="wfQuiet" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor="#F59E0B" />
+                  <stop offset="100%" stopColor="#FBBF24" />
+                </linearGradient>
+                <linearGradient id="wfNaive" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor="#4F46E5" />
+                  <stop offset="100%" stopColor="#818CF8" />
+                </linearGradient>
+                <linearGradient id="wfTrue" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor="#10B981" />
+                  <stop offset="100%" stopColor="#34D399" />
+                </linearGradient>
+                <linearGradient id="wfLoss" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor="#F43F5E" />
+                  <stop offset="100%" stopColor="#FB7185" />
+                </linearGradient>
+              </defs>
               <XAxis type="number" hide domain={["dataMin", "dataMax"]} />
               <YAxis type="category" dataKey="label" width={LABEL_W} axisLine={false} tickLine={false} interval={0} tick={<Tick rows={rows} />} />
               <Tooltip
@@ -110,18 +142,18 @@ export function QuietCostWaterfall({ result, price }: { result: SimulationResult
                 separator=": "
                 contentStyle={CHART_TOOLTIP_STYLE}
               />
-              <Bar dataKey="range" isAnimationActive={false} radius={2}>
+              <Bar dataKey="range" isAnimationActive={false} radius={4}>
                 {rows.map((row) => (
-                  <Cell key={row.label} fill={row.kind === "true" && row.amount < 0 ? "#BE123C" : COLOR[row.kind]} />
+                  <Cell key={row.label} fill={row.kind === "true" && row.amount < 0 ? "url(#wfLoss)" : COLOR[row.kind]} />
                 ))}
               </Bar>
             </BarChart>
           </ResponsiveContainer>
         </div>
         <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 px-3 pt-1 pb-3 text-[0.8125rem] text-muted">
-          <li><span className="legend-dot" style={{ background: COLOR.obvious }} />Upfront costs</li>
-          <li><span className="legend-dot" style={{ background: COLOR.quiet }} />Hidden costs</li>
-          <li><span className="legend-dot" style={{ background: COLOR.true }} />Real profit</li>
+          <li><span className="legend-dot" style={{ background: LEGEND_COLOR.obvious }} />Upfront costs</li>
+          <li><span className="legend-dot" style={{ background: LEGEND_COLOR.quiet }} />Hidden costs</li>
+          <li><span className="legend-dot" style={{ background: LEGEND_COLOR.true }} />Real profit</li>
         </ul>
         {result.cashLockupPerUnitINR > 0 && (
           <p className="m-0 px-3 pb-3 text-xs text-muted">

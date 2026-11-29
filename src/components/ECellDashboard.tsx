@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { X, BookOpenText, Copy, Check, Users } from "lucide-react";
+import { X, BookOpenText, Copy, Check, Users, TrendingUp } from "lucide-react";
 import type { ECellCohortRow, ReadinessBreakdown } from "@/types/contracts";
 import { GUESSS_INDIA_2025_STATS, SYNTHETIC_ECELL_COHORT } from "@/data/benchmarks-2026";
 import type { CohortSummary, UserProfileSummary } from "@/lib/persistence";
@@ -127,40 +127,68 @@ export function ECellDashboard({
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold sm:text-3xl">E-Cell Cohort</h1>
+        <h1 className="text-2xl font-semibold tracking-[-0.025em] text-[#f8fafc] sm:text-3xl">E-Cell Cohort</h1>
         <button ref={openRef} type="button" className="btn btn-quiet" aria-haspopup="dialog" onClick={() => setDrawer(true)}>
           <BookOpenText size={18} aria-hidden="true" /> How readiness is scored
         </button>
       </div>
 
       {isOrganizer ? (
-        <section className="sheet" aria-labelledby="org-cohort-h">
-          <div className="sheet-head">
-            <h2 id="org-cohort-h" className="flex items-center gap-2">
-              <Users size={18} aria-hidden="true" />
-              {cohort ? cohort.collegeName : user?.orgName || "Organizer Cohort"}
-            </h2>
-            <span className="sheet-note">Live Supabase cohort</span>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+        <section
+          className="rounded-2xl border border-white/12 p-5 shadow-[0_18px_40px_-20px_rgba(0,0,0,0.65)] sm:p-6"
+          style={{
+            background: "linear-gradient(90deg, rgba(129, 140, 248, 0.10) 0%, #171923 58%)",
+            borderLeft: "3px solid #818CF8",
+          }}
+          aria-labelledby="org-cohort-h"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="icon-badge icon-badge-sm icon-badge-cobalt" aria-hidden="true">
+                  <Users size={18} />
+                </span>
+                <h2 id="org-cohort-h" className="text-lg font-semibold tracking-[-0.025em] text-[#F5F7FA]">
+                  {cohort ? cohort.collegeName : user?.orgName || "Organizer Cohort"}
+                </h2>
+                <span className="meta-pill">Live Supabase cohort</span>
+              </div>
+              {cohort ? (
+                <p className="m-0 text-sm text-secondary">
+                  Share this 6-character invite code with your student founders:
+                </p>
+              ) : (
+                <p className="m-0 text-sm text-secondary">
+                  Complete organizer setup to generate a college invite code.
+                </p>
+              )}
+            </div>
+
             {cohort ? (
-              <>
-                <div>
-                  <p className="m-0 text-sm text-muted">Share this 6-character invite code with your student founders:</p>
-                  <p className="num m-0 mt-1 text-2xl font-bold tracking-widest text-cobalt">{cohort.inviteCode}</p>
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="rounded-xl border border-white/14 bg-[#0B0D14]/90 px-4 py-2">
+                  <span className="num text-2xl font-semibold tracking-[0.22em] text-[#F5F7FA]">
+                    {cohort.inviteCode}
+                  </span>
                 </div>
-                <button type="button" className="btn btn-quiet" onClick={() => void copyInvite()}>
+                <button
+                  type="button"
+                  className="btn btn-quiet"
+                  onClick={() => void copyInvite()}
+                >
                   {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
                   {copied ? "Copied code" : "Copy invite code"}
                 </button>
-              </>
-            ) : (
-              <div className="flex flex-wrap items-center justify-between gap-3 w-full">
-                <p className="m-0 text-sm text-muted">Complete organizer setup to generate a college invite code.</p>
-                <Link href="/onboarding" className="btn btn-quiet no-underline">Set up cohort</Link>
               </div>
+            ) : (
+              <Link
+                href="/onboarding"
+                className="btn btn-quiet no-underline"
+              >
+                Set up cohort
+              </Link>
             )}
           </div>
         </section>
@@ -219,14 +247,19 @@ export function ECellDashboard({
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <section className="sheet min-w-0" aria-labelledby="bm-h">
           <div className="sheet-head">
-            <h2 id="bm-h">Students making their first real sale</h2>
+            <h2 id="bm-h" className="flex items-center gap-2">
+              <span className="icon-badge icon-badge-sm icon-badge-cobalt" aria-hidden="true">
+                <TrendingUp size={18} />
+              </span>
+              Students making their first real sale
+            </h2>
             <span className="sheet-note">GUESSS India 2025 · <span className="num">{GUESSS_INDIA_2025_STATS.sampleSize.toLocaleString("en-IN")}</span> students</span>
           </div>
           <div className="space-y-4 p-4">
             {[
-              ["All India student founders", GUESSS_INDIA_2025_STATS.firstSaleIndiaPct, "#B45309"],
-              ["Global student average", GUESSS_INDIA_2025_STATS.firstSaleGlobalPct, "#1D4ED8"],
-              [isOrganizer ? "Your E-Cell teams" : "Sample College Teams (demo data)", cohortConv, "#047857"],
+              ["All India student founders", GUESSS_INDIA_2025_STATS.firstSaleIndiaPct, "#FBBF24"],
+              ["Global student average", GUESSS_INDIA_2025_STATS.firstSaleGlobalPct, "#38BDF8"],
+              [isOrganizer ? "Your E-Cell teams" : "Sample College Teams (demo data)", cohortConv, "#34D399"],
             ].map(([label, v, c]) => (
               <div key={label as string}>
                 <div className="mb-1 flex justify-between text-sm">
@@ -255,7 +288,12 @@ export function ECellDashboard({
 
         <section className="sheet min-w-0" aria-labelledby="fn-h">
           <div className="sheet-head">
-            <h2 id="fn-h">{isOrganizer ? "Your joined teams" : "Sample college teams"}</h2>
+            <h2 id="fn-h" className="flex items-center gap-2">
+              <span className="icon-badge icon-badge-sm icon-badge-safe" aria-hidden="true">
+                <Users size={18} />
+              </span>
+              {isOrganizer ? "Your joined teams" : "Sample college teams"}
+            </h2>
             <span className="sheet-note"><span className="num">{total}</span> teams</span>
           </div>
           <ol className="m-0 list-none space-y-3 p-4">
@@ -273,7 +311,10 @@ export function ECellDashboard({
                 <div className="bar-track">
                   <div
                     className="bar-fill"
-                    style={{ width: `${total > 0 ? (f.n / total) * 100 : 0}%`, background: "#1D4ED8" }}
+                    style={{
+                      width: `${total > 0 ? (f.n / total) * 100 : 0}%`,
+                      background: "linear-gradient(90deg, #38BDF8, #6366F1)",
+                    }}
                   />
                 </div>
               </li>
@@ -333,9 +374,15 @@ export function ECellDashboard({
                 <tr key={c.id}>
                   <th scope="row" className="font-medium">{c.ventureName}</th>
                   <td>{c.domain}</td>
-                  <td>{stageLabel(c.stage)}</td>
+                  <td>
+                    <span className="meta-pill">{stageLabel(c.stage)}</span>
+                  </td>
                   <td className="num text-right">{c.readinessScore}</td>
-                  <td className={`num text-right ${c.trueMarginPct < 0 ? "text-red" : ""}`}>{pct(c.trueMarginPct, 1)}</td>
+                  <td className="text-right">
+                    <span className={`trend-pill ${c.trueMarginPct < 0 ? "trend-down" : "trend-up"}`}>
+                      {pct(c.trueMarginPct, 1)}
+                    </span>
+                  </td>
                   <td className="num text-right">{c.firstSaleINR ? `₹${c.firstSaleINR.toLocaleString("en-IN")}` : "None yet"}</td>
                 </tr>
               ))}

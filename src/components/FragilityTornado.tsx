@@ -52,7 +52,7 @@ function renderSideLabel(side: "down" | "up") {
           y={y + height / 2 + 4}
           textAnchor="end"
           fontSize={11}
-          fill="#BE123C"
+          fill="#FB7185"
           fontFamily="var(--font-num)"
         >
           {inr(val)}
@@ -67,7 +67,7 @@ function renderSideLabel(side: "down" | "up") {
         y={y + height / 2 + 4}
         textAnchor="start"
         fontSize={11}
-        fill="#047857"
+        fill="#34D399"
         fontFamily="var(--font-num)"
       >
         +{inr(val)}
@@ -100,10 +100,20 @@ export function FragilityTornado({ factors }: { factors: FragilityFactor[] }) {
         </figcaption>
         <div style={{ height }}>
           <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 360, height }}>
-            <BarChart data={rows} layout="vertical" stackOffset="sign" margin={{ top: 4, right: 20, bottom: 0, left: 6 }} barCategoryGap={8}>
+            <BarChart data={rows} layout="vertical" stackOffset="sign" margin={{ top: 4, right: 44, bottom: 0, left: 6 }} barCategoryGap={10}>
+              <defs>
+                <linearGradient id="torDown" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor="#F43F5E" />
+                  <stop offset="100%" stopColor="#FB7185" />
+                </linearGradient>
+                <linearGradient id="torUp" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor="#10B981" />
+                  <stop offset="100%" stopColor="#34D399" />
+                </linearGradient>
+              </defs>
               <XAxis type="number" hide domain={[-pad, pad]} />
-              <YAxis type="category" dataKey="label" width={126} axisLine={false} tickLine={false} interval={0} tick={{ fontSize: 12, fill: "#0F172A" }} />
-              <ReferenceLine x={0} stroke="#0F172A" />
+              <YAxis type="category" dataKey="label" width={136} axisLine={false} tickLine={false} interval={0} tick={{ fontSize: 12, fill: "#D1D5DB" }} />
+              <ReferenceLine x={0} stroke="rgba(255, 255, 255, 0.14)" />
               <Tooltip
                 cursor={false}
                 formatter={(v, name) => {
@@ -117,18 +127,18 @@ export function FragilityTornado({ factors }: { factors: FragilityFactor[] }) {
                 }}
                 contentStyle={CHART_TOOLTIP_STYLE}
               />
-              <Bar dataKey="down" name="Downside" stackId="s" fill="#BE123C" isAnimationActive={false} radius={2}>
+              <Bar dataKey="down" name="Downside" stackId="s" fill="url(#torDown)" isAnimationActive={false} radius={[4, 0, 0, 4]}>
                 <LabelList dataKey="down" content={renderSideLabel("down")} />
               </Bar>
-              <Bar dataKey="up" name="Upside" stackId="s" fill="#047857" isAnimationActive={false} radius={2}>
+              <Bar dataKey="up" name="Upside" stackId="s" fill="url(#torUp)" isAnimationActive={false} radius={[0, 4, 4, 0]}>
                 <LabelList dataKey="up" content={renderSideLabel("up")} />
               </Bar>
             </BarChart>
           </ResponsiveContainer>
         </div>
         <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 px-3 pt-1 pb-3 text-[0.8125rem] text-muted">
-          <li><span className="legend-dot" style={{ background: "#BE123C" }} />If it goes wrong</li>
-          <li><span className="legend-dot" style={{ background: "#047857" }} />If it goes right</li>
+          <li><span className="legend-dot" style={{ background: "#FB7185" }} />If it goes wrong</li>
+          <li><span className="legend-dot" style={{ background: "#34D399" }} />If it goes right</li>
           {rows[0] && <li>Biggest risk: {rows[0].label} ({SEV[rows[0].severity]})</li>}
         </ul>
       </figure>
