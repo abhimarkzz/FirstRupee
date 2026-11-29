@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { ensureUserProfile } from "@/lib/supabase/profile";
 import { onboardingPayloadSchema, sanitizeUntrustedText } from "@/engine/validation";
 
 const SECURITY_HEADERS = {
@@ -59,6 +60,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   }
 
   const data = parsed.data;
+  await ensureUserProfile(supabase, user);
 
   if (data.role === "student") {
     let orgName: string | null = null;

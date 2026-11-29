@@ -5,7 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Lock, Mail, User } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { loginPayloadSchema, signupPayloadSchema } from "@/engine/validation";
+import {
+  runEmailSignIn,
+  runEmailSignup,
+  runGoogleOAuth,
+} from "@/lib/supabase/auth-flows";
 import { AuthLayout } from "./AuthLayout";
 
 interface Props {
@@ -46,6 +50,7 @@ export function AuthCard({ mode: initialMode, initialError = null }: Props) {
     setMode(next);
     setError(null);
     setNotice(null);
+    setDismissedInitialError(true);
     if (typeof window !== "undefined") {
       window.history.replaceState(null, "", next === "signup" ? "/signup" : "/login");
     }
@@ -56,9 +61,11 @@ export function AuthCard({ mode: initialMode, initialError = null }: Props) {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(initialError);
+  const [error, setError] = useState<string | null>(null);
+  const [dismissedInitialError, setDismissedInitialError] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const visibleError = error ?? (!dismissedInitialError ? initialError : null);
   const isConfigured = supabase !== null;
   const isSignup = mode === "signup";
 
@@ -66,20 +73,11 @@ export function AuthCard({ mode: initialMode, initialError = null }: Props) {
     if (!supabase || busy) return;
     setError(null);
     setNotice(null);
+    setDismissedInitialError(true);
     setBusy(true);
-    try {
-      const { error: oauthErr } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo: `${window.location.origin}/auth/callback`,
-        },
-      });
-      if (oauthErr) {
-        setError("Could not start Google sign-in. Try email instead.");
-        setBusy(false);
-      }
-    } catch {
-      setError("Could not reach the sign-in service. Check your connection and retry.");
+    const res = await runGoogleOAuth(supabase, window.location.origin);
+    if (res.error) {
+      setError(res.error);
       setBusy(false);
     }
   }
@@ -89,74 +87,29 @@ export function AuthCard({ mode: initialMode, initialError = null }: Props) {
     if (!supabase || busy) return;
     setError(null);
     setNotice(null);
+    setDismissedInitialError(true);
 
     if (isSignup) {
-      const parsed = signupPayloadSchema.safeParse({ fullName, email, password });
-      if (!parsed.success) {
-        setError(parsed.error.issues[0]?.message ?? "Check your signup details.");
-        return;
-      }
-
       setBusy(true);
       try {
-        const { data, error: signUpErr } = await supabase.auth.signUp({
-          email: parsed.data.email,
-          password: parsed.data.password,
-          options: {
-            emailRedirectTo: `${window.location.origin}/auth/callback`,
-            data: { full_name: parsed.data.fullName },
-          },
-        });
-        if (signUpErr) {
-          setError(signUpErr.message || "Could not create account.");
-          return;
-        }
-        if (data.session) {
-          router.push("/onboarding");
-          router.refresh();
-          return;
-        }
-        setNotice("Account created. Check your inbox to confirm your email, then sign in.");
+        const res = await runEmailSignup(
+          supabase,
+          router,
+          window.location.origin,
+          { fullName, email, password }
+        );
+        if (res.error) setError(res.error);
+        if (res.notice) setNotice(res.notice);
       } finally {
         setBusy(false);
       }
       return;
     }
 
-    const parsed = loginPayloadSchema.safeParse({ email, password });
-    if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "Check your email and password.");
-      return;
-    }
-
     setBusy(true);
     try {
-      const { error: signInErr } = await supabase.auth.signInWithPassword({
-        email: parsed.data.email,
-        password: parsed.data.password,
-      });
-      if (signInErr) {
-        setError("Invalid email or password.");
-        return;
-      }
-
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (!user) {
-        router.push("/onboarding");
-        return;
-      }
-
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("onboarding_completed")
-        .eq("id", user.id)
-        .maybeSingle();
-
-      router.push(profile?.onboarding_completed ? "/" : "/onboarding");
-      router.refresh();
+      const res = await runEmailSignIn(supabase, router, { email, password });
+      if (res.error) setError(res.error);
     } finally {
       setBusy(false);
     }
@@ -276,9 +229,9 @@ export function AuthCard({ mode: initialMode, initialError = null }: Props) {
           </div>
         </div>
 
-        {error && (
+        {visibleError && (
           <p className="m-0 text-sm font-medium text-red" role="alert">
-            {error}
+            {visibleError}
           </p>
         )}
         {notice && (
